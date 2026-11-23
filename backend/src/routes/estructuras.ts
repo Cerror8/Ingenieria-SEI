@@ -1,17 +1,17 @@
 import { Router } from "express";
-import { ESTRUCTURAS, estructuraPorId } from "../lib/estructura.js";
+import { EstructurasServicio } from "../estructuras/servicio.js";
+import { ah } from "../http.js";
 
 export const estructuras = Router();
+const servicio = new EstructurasServicio();
 
 estructuras.get("/", (_req, res) => {
-  res.json({ estructuras: ESTRUCTURAS });
+  res.json(servicio.listar());
 });
 
-estructuras.get("/:id", (req, res) => {
-  const estructura = estructuraPorId(req.params.id);
-  if (!estructura) {
-    res.status(404).json({ error: "Estructura no encontrada" });
-    return;
-  }
-  res.json({ estructura });
-});
+estructuras.get(
+  "/:id",
+  ah(async (req, res) => {
+    res.json(servicio.detalle(req.params.id));
+  }),
+);

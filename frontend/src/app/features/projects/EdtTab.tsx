@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  ChevronDown,
   CircleDashed,
   ClipboardList,
   Clock,
@@ -930,6 +931,7 @@ function TarjetaActividad({
   onSubir: () => void;
   onCorreo: () => void;
 }) {
+  const [abierta, setAbierta] = useState(false);
   const urgencia = calcularUrgencia(actividad.fechaCumplimiento);
   const estado = ESTADO_CFG[actividad.estado];
   const IconoEstado = estado.icono;
@@ -949,26 +951,43 @@ function TarjetaActividad({
           : "border-slate-200 bg-white"
       }`}
     >
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className={`rounded-full border px-1.5 py-0.5 text-[9px] font-bold uppercase ${TIPO_CFG[actividad.tipo]}`}>
-          {actividad.tipo}
-        </span>
-        {actividad.noAplica ? (
-          <span className="rounded-full border border-slate-300 bg-white px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-500">
-            No aplica
-          </span>
-        ) : (
-          <>
-            <span className={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${estado.clases}`}>
-              <IconoEstado className="mr-0.5 inline h-2.5 w-2.5" />
-              {actividad.estado}
+      <div className="flex items-start gap-1">
+        <button
+          type="button"
+          onClick={() => setAbierta((valor) => !valor)}
+          aria-expanded={abierta}
+          className="min-w-0 flex-1 rounded-md text-left"
+        >
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className={`rounded-full border px-1.5 py-0.5 text-[9px] font-bold uppercase ${TIPO_CFG[actividad.tipo]}`}>
+              {actividad.tipo}
             </span>
-            <span className={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${urgencia.badge}`}>
-              Alta · {urgencia.etiqueta}
-            </span>
-          </>
-        )}
-        <span className="ml-auto flex gap-0.5">
+            {actividad.noAplica ? (
+              <span className="rounded-full border border-slate-300 bg-white px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-500">
+                No aplica
+              </span>
+            ) : (
+              <>
+                <span className={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${estado.clases}`}>
+                  <IconoEstado className="mr-0.5 inline h-2.5 w-2.5" />
+                  {actividad.estado}
+                </span>
+                <span className={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${urgencia.badge}`}>
+                  Alta · {urgencia.etiqueta}
+                </span>
+              </>
+            )}
+            <ChevronDown
+              className={`ml-auto h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${
+                abierta ? "rotate-180" : ""
+              }`}
+            />
+          </div>
+          <h4 className="mt-2 text-[13px] font-semibold leading-snug text-slate-800">
+            {actividad.nombre || "Actividad sin nombre"}
+          </h4>
+        </button>
+        <span className="flex shrink-0 gap-0.5">
           <button
             type="button"
             onClick={onEditar}
@@ -989,204 +1008,205 @@ function TarjetaActividad({
         </span>
       </div>
 
-      <h4 className="mt-2 text-[13px] font-semibold leading-snug text-slate-800">
-        {actividad.nombre || "Actividad sin nombre"}
-      </h4>
-      {actividad.descripcion && (
-        <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-slate-500">
-          {actividad.descripcion}
-        </p>
-      )}
+      {abierta && (
+        <>
+          {actividad.descripcion && (
+            <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-slate-500">
+              {actividad.descripcion}
+            </p>
+          )}
 
-      {actividad.noAplica ? (
-        <p className="mt-2 rounded bg-slate-100 px-2 py-1 text-[10px] leading-snug text-slate-500">
-          No aplica a este proyecto: no cuenta en el avance ni exige documento.
-        </p>
-      ) : (
-        <div className="mt-2.5">
-          <div className="relative h-5 overflow-hidden rounded-full bg-slate-100">
-            <div
-              className={`h-full rounded-full ${urgencia.barra}`}
-              style={{ width: `${AVANCE_BARRA[urgencia.nivel]}%` }}
-            />
-            <span className="pointer-events-none absolute inset-y-0 left-1 flex items-center rounded-full bg-white/85 px-1.5 text-[9px] font-semibold text-slate-700">
-              {fechaCorta(actividad.fechaCumplimiento)}
+          {actividad.noAplica ? (
+            <p className="mt-2 rounded bg-slate-100 px-2 py-1 text-[10px] leading-snug text-slate-500">
+              No aplica a este proyecto: no cuenta en el avance ni exige documento.
+            </p>
+          ) : (
+            <div className="mt-2.5">
+              <div className="relative h-5 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className={`h-full rounded-full ${urgencia.barra}`}
+                  style={{ width: `${AVANCE_BARRA[urgencia.nivel]}%` }}
+                />
+                <span className="pointer-events-none absolute inset-y-0 left-1 flex items-center rounded-full bg-white/85 px-1.5 text-[9px] font-semibold text-slate-700">
+                  {fechaCorta(actividad.fechaCumplimiento)}
+                </span>
+                <span className="pointer-events-none absolute inset-y-0 right-1 flex items-center rounded-full bg-white/85 px-1.5 text-[9px] font-semibold text-slate-600">
+                  {urgencia.restante}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div className="mt-2 flex flex-wrap items-center gap-1 text-[10px]">
+            <span className="inline-flex items-center gap-1 rounded bg-slate-50 px-1.5 py-0.5 text-slate-500">
+              {actividad.responsable || "Sin asignar"}
             </span>
-            <span className="pointer-events-none absolute inset-y-0 right-1 flex items-center rounded-full bg-white/85 px-1.5 text-[9px] font-semibold text-slate-600">
-              {urgencia.restante}
-            </span>
-          </div>
-        </div>
-      )}
-
-      <div className="mt-2 flex flex-wrap items-center gap-1 text-[10px]">
-        <span className="inline-flex items-center gap-1 rounded bg-slate-50 px-1.5 py-0.5 text-slate-500">
-          {actividad.responsable || "Sin asignar"}
-        </span>
-        {actividad.contactoExterno && (
-          <span
-            title={actividad.contactoExterno.organizacion || actividad.contactoExterno.email}
-            className="inline-flex max-w-full items-center gap-1 rounded bg-violet-50 px-1.5 py-0.5 text-violet-700"
-          >
-            <Mail className="h-3 w-3 shrink-0" />
-            <span className="truncate">{actividad.contactoExterno.email}</span>
-          </span>
-        )}
-        {actividad.correoEnviadoEn && (
-          <span
-            title={`Correo enviado el ${actividad.correoEnviadoEn.slice(0, 10)}`}
-            className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700"
-          >
-            <MailCheck className="h-3 w-3" />
-            Correo enviado
-          </span>
-        )}
-        {actividad.requiereDocumento && !actividad.noAplica && (
-          <span
-            className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${
-              faltaDocumento ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-600"
-            }`}
-          >
-            <FileText className="h-3 w-3" />
-            {faltaDocumento ? "Falta documento" : `${actividad.documentos} documento(s)`}
-          </span>
-        )}
-        {actividad.tareas > 0 && (
-          <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-600">
-            {actividad.tareas} tarea(s)
-          </span>
-        )}
-      </div>
-
-      {actividad.formatos.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap gap-1">
-          {actividad.formatos.map((formato) => (
-            <span
-              key={formato.id}
-              title={formato.nombre}
-              className="inline-flex max-w-full items-center gap-1 rounded bg-violet-50 px-1.5 py-0.5 text-[9px] font-semibold text-violet-700"
-            >
-              <FileText className="h-2.5 w-2.5 shrink-0" />
-              <span className="truncate">{formato.nombre}</span>
-            </span>
-          ))}
-        </div>
-      )}
-
-      {requisitosVisibles.length > 0 && (
-        <div className="mt-2 space-y-1 rounded-lg bg-slate-50 px-2 py-1.5">
-          <p className="text-[9px] font-bold uppercase tracking-wide text-slate-400">
-            Requisitos previos
-          </p>
-          {requisitosVisibles.map((requisito) => {
-            const listo =
-              requisito.estado === "Completado" &&
-              (requisito.tipo === "Actividad" || requisito.tieneDocumento);
-            return (
-              <p
-                key={requisito.id}
-                className={`flex items-start gap-1 text-[10px] ${listo ? "text-emerald-600" : "text-amber-700"}`}
+            {actividad.contactoExterno && (
+              <span
+                title={actividad.contactoExterno.organizacion || actividad.contactoExterno.email}
+                className="inline-flex max-w-full items-center gap-1 rounded bg-violet-50 px-1.5 py-0.5 text-violet-700"
               >
-                {listo ? (
-                  <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0" />
-                ) : (
-                  <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
-                )}
-                <span className="line-clamp-2">{requisito.nombre}</span>
+                <Mail className="h-3 w-3 shrink-0" />
+                <span className="truncate">{actividad.contactoExterno.email}</span>
+              </span>
+            )}
+            {actividad.correoEnviadoEn && (
+              <span
+                title={`Correo enviado el ${actividad.correoEnviadoEn.slice(0, 10)}`}
+                className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700"
+              >
+                <MailCheck className="h-3 w-3" />
+                Correo enviado
+              </span>
+            )}
+            {actividad.requiereDocumento && !actividad.noAplica && (
+              <span
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${
+                  faltaDocumento ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-600"
+                }`}
+              >
+                <FileText className="h-3 w-3" />
+                {faltaDocumento ? "Falta documento" : `${actividad.documentos} documento(s)`}
+              </span>
+            )}
+            {actividad.tareas > 0 && (
+              <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-600">
+                {actividad.tareas} tarea(s)
+              </span>
+            )}
+          </div>
+
+          {actividad.formatos.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {actividad.formatos.map((formato) => (
+                <span
+                  key={formato.id}
+                  title={formato.nombre}
+                  className="inline-flex max-w-full items-center gap-1 rounded bg-violet-50 px-1.5 py-0.5 text-[9px] font-semibold text-violet-700"
+                >
+                  <FileText className="h-2.5 w-2.5 shrink-0" />
+                  <span className="truncate">{formato.nombre}</span>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {requisitosVisibles.length > 0 && (
+            <div className="mt-2 space-y-1 rounded-lg bg-slate-50 px-2 py-1.5">
+              <p className="text-[9px] font-bold uppercase tracking-wide text-slate-400">
+                Requisitos previos
               </p>
-            );
-          })}
-        </div>
-      )}
+              {requisitosVisibles.map((requisito) => {
+                const listo =
+                  requisito.estado === "Completado" &&
+                  (requisito.tipo === "Actividad" || requisito.tieneDocumento);
+                return (
+                  <p
+                    key={requisito.id}
+                    className={`flex items-start gap-1 text-[10px] ${listo ? "text-emerald-600" : "text-amber-700"}`}
+                  >
+                    {listo ? (
+                      <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0" />
+                    ) : (
+                      <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                    )}
+                    <span className="line-clamp-2">{requisito.nombre}</span>
+                  </p>
+                );
+              })}
+            </div>
+          )}
 
-      {documentos.length > 0 && (
-        <div className="mt-2 space-y-1">
-          {documentos.map((documento) => (
-            <a
-              key={documento.id}
-              href={api.documentoArchivoUrl(documento.id, true)}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-1 rounded px-1 py-0.5 text-[10px] text-sky-700 hover:bg-sky-50"
-            >
-              <FileText className="h-3 w-3 shrink-0" />
-              <span className="truncate">{documento.nombre}</span>
-              <span className="ml-auto shrink-0 text-slate-400">{documento.version}</span>
-            </a>
-          ))}
-        </div>
-      )}
+          {documentos.length > 0 && (
+            <div className="mt-2 space-y-1">
+              {documentos.map((documento) => (
+                <a
+                  key={documento.id}
+                  href={api.documentoArchivoUrl(documento.id, true)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1 rounded px-1 py-0.5 text-[10px] text-sky-700 hover:bg-sky-50"
+                >
+                  <FileText className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{documento.nombre}</span>
+                  <span className="ml-auto shrink-0 text-slate-400">{documento.version}</span>
+                </a>
+              ))}
+            </div>
+          )}
 
-      {bloqueada && actividad.estado !== "Completado" && (
-        <p className="mt-2 rounded bg-amber-50 px-2 py-1 text-[10px] leading-snug text-amber-700">
-          {faltaDocumento
-            ? "Carga el documento obligatorio antes de completar."
-            : "Completa primero los requisitos previos."}
-        </p>
-      )}
+          {bloqueada && actividad.estado !== "Completado" && (
+            <p className="mt-2 rounded bg-amber-50 px-2 py-1 text-[10px] leading-snug text-amber-700">
+              {faltaDocumento
+                ? "Carga el documento obligatorio antes de completar."
+                : "Completa primero los requisitos previos."}
+            </p>
+          )}
 
-      <div className="mt-2.5 flex flex-wrap gap-1">
-        {actividad.noAplica && (
-          <span className="text-[10px] font-medium text-slate-400">
-            Edita la actividad para volver a aplicarla.
-          </span>
-        )}
-        {!actividad.noAplica && actividad.estado === "No realizado" && (
-          <button
-            type="button"
-            onClick={() => onEstado("En ejecución")}
-            disabled={ocupado}
-            className="inline-flex items-center gap-1 rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-[10px] font-semibold text-[#C2410C] transition hover:bg-orange-100 disabled:opacity-50"
-          >
-            <Play className="h-3 w-3" />
-            Iniciar
-          </button>
-        )}
-        {!actividad.noAplica && actividad.estado === "En ejecución" && (
-          <button
-            type="button"
-            onClick={() => onEstado("Completado")}
-            disabled={ocupado}
-            title={bloqueada ? "Faltan documentos o requisitos" : "Marcar como completada"}
-            className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50"
-          >
-            <Check className="h-3 w-3" />
-            Completar
-          </button>
-        )}
-        {!actividad.noAplica && actividad.estado === "Completado" && (
-          <button
-            type="button"
-            onClick={() => onEstado("En ejecución")}
-            disabled={ocupado}
-            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
-          >
-            <RotateCcw className="h-3 w-3" />
-            Reabrir
-          </button>
-        )}
-        {!actividad.noAplica && (
-          <button
-            type="button"
-            onClick={onSubir}
-            className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-1 text-[10px] font-semibold text-sky-700 transition hover:bg-sky-100"
-          >
-            <FileUp className="h-3 w-3" />
-            Documento
-          </button>
-        )}
-        {!actividad.noAplica && actividad.contactoExterno && (
-          <button
-            type="button"
-            onClick={onCorreo}
-            title={`Enviar el detalle de la actividad a ${actividad.contactoExterno.email}`}
-            className="inline-flex items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-1 text-[10px] font-semibold text-violet-700 transition hover:bg-violet-100"
-          >
-            <Mail className="h-3 w-3" />
-            Enviar correo
-          </button>
-        )}
-      </div>
+          <div className="mt-2.5 flex flex-wrap gap-1">
+            {actividad.noAplica && (
+              <span className="text-[10px] font-medium text-slate-400">
+                Edita la actividad para volver a aplicarla.
+              </span>
+            )}
+            {!actividad.noAplica && actividad.estado === "No realizado" && (
+              <button
+                type="button"
+                onClick={() => onEstado("En ejecución")}
+                disabled={ocupado}
+                className="inline-flex items-center gap-1 rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-[10px] font-semibold text-[#C2410C] transition hover:bg-orange-100 disabled:opacity-50"
+              >
+                <Play className="h-3 w-3" />
+                Iniciar
+              </button>
+            )}
+            {!actividad.noAplica && actividad.estado === "En ejecución" && (
+              <button
+                type="button"
+                onClick={() => onEstado("Completado")}
+                disabled={ocupado}
+                title={bloqueada ? "Faltan documentos o requisitos" : "Marcar como completada"}
+                className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50"
+              >
+                <Check className="h-3 w-3" />
+                Completar
+              </button>
+            )}
+            {!actividad.noAplica && actividad.estado === "Completado" && (
+              <button
+                type="button"
+                onClick={() => onEstado("En ejecución")}
+                disabled={ocupado}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reabrir
+              </button>
+            )}
+            {!actividad.noAplica && (
+              <button
+                type="button"
+                onClick={onSubir}
+                className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-1 text-[10px] font-semibold text-sky-700 transition hover:bg-sky-100"
+              >
+                <FileUp className="h-3 w-3" />
+                Documento
+              </button>
+            )}
+            {!actividad.noAplica && actividad.contactoExterno && (
+              <button
+                type="button"
+                onClick={onCorreo}
+                title={`Enviar el detalle de la actividad a ${actividad.contactoExterno.email}`}
+                className="inline-flex items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-1 text-[10px] font-semibold text-violet-700 transition hover:bg-violet-100"
+              >
+                <Mail className="h-3 w-3" />
+                Enviar correo
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </article>
   );
 }
