@@ -181,6 +181,9 @@ export class ProyectosServicio {
     if (!(await this.repo.existe(proyectoId))) {
       throw new HttpError(404, "Proyecto no encontrado");
     }
+    if (datos.faseId && !(await this.repo.faseDelProyecto(datos.faseId, proyectoId))) {
+      throw new HttpError(400, "La fase seleccionada no pertenece al proyecto.");
+    }
 
     const actividad = await this.repo.crearActividad({
       id: `ACT-${randomUUID().slice(0, 8).toUpperCase()}`,
@@ -192,6 +195,7 @@ export class ProyectosServicio {
       avance: datos.avance,
       estado: datos.estado,
       hito: datos.hito,
+      faseId: datos.faseId ?? null,
     });
     await this.repo.recalcularAvance(proyectoId);
     return { actividad };
@@ -200,11 +204,19 @@ export class ProyectosServicio {
   async actualizarActividad(proyectoId: string, actividadId: string, datos: CambiosActividad) {
     const actual = await this.repo.actividad(actividadId, proyectoId);
     if (!actual) throw new HttpError(404, "Actividad no encontrada");
+    if (actual.edtActividadId) {
+      throw new HttpError(409, "Este hito se genera desde el EDT: edítalo en la pestaña EDT.");
+    }
 
     const mesInicio = datos.mesInicio ?? actual.mesInicio;
     const mesFin = datos.mesFin ?? actual.mesFin;
     if (mesFin < mesInicio) {
       throw new HttpError(400, "El mes de fin no puede ser anterior al mes de inicio.");
+    }
+
+    const faseId = datos.faseId !== undefined ? datos.faseId : actual.faseId;
+    if (faseId && faseId !== actual.faseId && !(await this.repo.faseDelProyecto(faseId, proyectoId))) {
+      throw new HttpError(400, "La fase seleccionada no pertenece al proyecto.");
     }
 
     const actividad = await this.repo.actualizarActividad({
@@ -217,12 +229,18 @@ export class ProyectosServicio {
       avance: datos.avance ?? actual.avance,
       estado: datos.estado ?? actual.estado,
       hito: datos.hito ?? actual.hito,
+      faseId,
     } satisfies FilaActividadNueva);
     await this.repo.recalcularAvance(proyectoId);
     return { actividad };
   }
 
   async eliminarActividad(proyectoId: string, actividadId: string) {
+    const actual = await this.repo.actividad(actividadId, proyectoId);
+    if (!actual) throw new HttpError(404, "Actividad no encontrada");
+    if (actual.edtActividadId) {
+      throw new HttpError(409, "Este hito se genera desde el EDT: se retira al quitar el responsable o la fecha.");
+    }
     if (!(await this.repo.eliminarActividad(actividadId, proyectoId))) {
       throw new HttpError(404, "Actividad no encontrada");
     }

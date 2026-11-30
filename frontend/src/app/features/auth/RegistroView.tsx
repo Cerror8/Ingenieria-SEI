@@ -2,12 +2,15 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, Lock, Mail, ShieldCheck, UserRound } from "lucide-react";
 import { api, ApiError } from "../../api/client";
+import { BotonTema } from "../../components/ControlTema";
+import { useTema } from "../../lib/tema";
 
 const campoCls =
   "w-full rounded-md border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#F39200] focus:ring-4 focus:ring-[#F39200]/15";
 
 export function RegistroView() {
   const navigate = useNavigate();
+  const { tema, alternar } = useTema();
   const [nombre, setNombre] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -38,7 +41,10 @@ export function RegistroView() {
   }
 
   return (
-    <div className="grid min-h-screen bg-white lg:grid-cols-[42%_58%]">
+    <div className="relative grid min-h-screen bg-[var(--t-fondo)] lg:grid-cols-[42%_58%]">
+      <div className="absolute right-4 top-4 z-10 hidden lg:block">
+        <BotonTema tema={tema} onAlternar={alternar} />
+      </div>
       <aside className="sei-blueprint relative hidden flex-col justify-between overflow-hidden bg-[#1B1B1B] px-10 py-12 text-white lg:flex">
         <div
           aria-hidden="true"
@@ -110,6 +116,9 @@ export function RegistroView() {
                 <div>
                   <p className="text-sm font-bold leading-tight text-slate-800">Ingeniería SEI</p>
                   <p className="sei-label mt-0.5 text-slate-500">Solicitud de acceso</p>
+                </div>
+                <div className="ml-auto">
+                  <BotonTema tema={tema} onAlternar={alternar} />
                 </div>
               </div>
 

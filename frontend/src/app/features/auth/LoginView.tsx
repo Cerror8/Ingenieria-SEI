@@ -4,6 +4,8 @@ import { ArrowLeft, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck } from "lucid
 import logoSei from "../../../assets/brand/logo-sei.png";
 import { api, ApiError } from "../../api/client";
 import { AVISO_SESION_INACTIVA, useAuth } from "../../auth/AuthProvider";
+import { BotonTema } from "../../components/ControlTema";
+import { useTema } from "../../lib/tema";
 
 const MENSAJES_ERROR: Record<string, string> = {
   google_no_configurado:
@@ -46,6 +48,7 @@ export function LoginView() {
   const { iniciarSesion, verificar2fa } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const { tema, alternar } = useTema();
 
   const [paso, setPaso] = useState<"credenciales" | "codigo">(() =>
     params.get("paso") === "2fa" ? "codigo" : "credenciales",
@@ -111,7 +114,10 @@ export function LoginView() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F5F4] lg:grid lg:grid-cols-[45%_55%]">
+    <div className="relative min-h-screen bg-[var(--t-fondo)] lg:grid lg:grid-cols-[45%_55%]">
+      <div className="absolute right-4 top-4 z-10 hidden lg:block">
+        <BotonTema tema={tema} onAlternar={alternar} />
+      </div>
       {/* Panel de marca */}
       <aside className="sei-blueprint relative hidden flex-col justify-between overflow-hidden bg-[#1B1B1B] px-10 py-12 lg:flex">
         <div
@@ -125,7 +131,7 @@ export function LoginView() {
         <div className="pointer-events-none absolute bottom-4 right-4 h-4 w-4 border-b border-r border-white/15" />
 
         <div className="relative">
-          <div className="inline-flex rounded-sm border border-white/15 bg-white px-5 py-4 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.65)]">
+          <div className="inline-flex rounded-sm border border-white/15 bg-[#FFFFFF] px-5 py-4 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.65)]">
             <img
               src={logoSei}
               alt="Sebastián Escandón · Ingeniero Civil"
@@ -168,7 +174,10 @@ export function LoginView() {
               alt="Sebastián Escandón · Ingeniero Civil"
               className="h-16 w-auto"
             />
-            <span className="sei-label bg-[#F39200]/15 px-3 py-1 text-[#9A3412]">SEI</span>
+            <div className="flex items-center gap-2">
+              <span className="sei-label bg-[#F39200]/15 px-3 py-1 text-[#9A3412]">SEI</span>
+              <BotonTema tema={tema} onAlternar={alternar} />
+            </div>
           </div>
 
           {paso === "codigo" ? (

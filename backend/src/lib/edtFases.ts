@@ -634,6 +634,72 @@ export async function sincronizarTareasDeActividad(db: Consulta, actividadId: st
   );
 }
 
+const ESTADO_GANTT: Record<string, string> = {
+  Completado: "Completada",
+  "En ejecución": "En curso",
+  "No realizado": "Pendiente",
+};
+
+const AVANCE_GANTT: Record<string, number> = {
+  Completado: 100,
+  "En ejecución": 50,
+  "No realizado": 0,
+};
+
+// El hito del Gantt se deriva de la actividad EDT sólo cuando tiene responsable
+// y fecha; mientras falte cualquiera de los dos, el hito se retira.
+export async function sincronizarHitoDeActividad(db: Consulta, actividadId: string): Promise<void> {
+  const { rows } = await db.query<{
+    proyectoId: string;
+    faseId: string | null;
+    nombre: string;
+    responsable: string | null;
+    responsableId: string | null;
+    fecha: string | null;
+    estado: string;
+  }>(
+    `SELECT a.proyecto_id AS "proyectoId", a.fase_id AS "faseId", a.actividad AS nombre,
+            a.responsable, a.responsable_id AS "responsableId",
+            a.fecha_cumplimiento AS fecha, a.estado
+       FROM edt_actividades a
+      WHERE a.id = $1`,
+    [actividadId],
+  );
+  const actividad = rows[0];
+  if (!actividad) return;
+
+  const asignado = Boolean(actividad.responsableId) || Boolean(actividad.responsable?.trim());
+  if (!asignado || !actividad.fecha) {
+    await db.query("DELETE FROM actividades WHERE edt_actividad_id = $1", [actividadId]);
+    return;
+  }
+
+  // El Gantt numera meses dentro del año del proyecto.
+  const mes = Number(actividad.fecha.slice(5, 7));
+  await db.query(
+    `INSERT INTO actividades
+       (id, nombre, responsable, mes_inicio, mes_fin, avance, estado, hito, proyecto_id,
+        fase_id, edt_actividad_id)
+     VALUES ('HITO-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)),
+             $1, $2, $3, $3, $4, $5, true, $6, $7, $8)
+     ON CONFLICT (edt_actividad_id) WHERE edt_actividad_id IS NOT NULL
+     DO UPDATE SET nombre = EXCLUDED.nombre, responsable = EXCLUDED.responsable,
+                   mes_inicio = EXCLUDED.mes_inicio, mes_fin = EXCLUDED.mes_fin,
+                   avance = EXCLUDED.avance, estado = EXCLUDED.estado,
+                   fase_id = EXCLUDED.fase_id`,
+    [
+      actividad.nombre || "Sin nombre",
+      actividad.responsable?.trim() || "Sin asignar",
+      mes,
+      AVANCE_GANTT[actividad.estado] ?? 0,
+      ESTADO_GANTT[actividad.estado] ?? "Pendiente",
+      actividad.proyectoId,
+      actividad.faseId,
+      actividadId,
+    ],
+  );
+}
+
 async function fasesDeProyecto(db: Consulta, proyectoId: string): Promise<FaseEdt[]> {
   const { rows } = await db.query<FaseEdt>(
     `SELECT id, proyecto_id AS "proyectoId", nombre, descripcion, clave, orden,

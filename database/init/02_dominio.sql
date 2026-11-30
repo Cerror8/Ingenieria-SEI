@@ -332,13 +332,21 @@ CREATE TABLE IF NOT EXISTS actividades (
   avance         INTEGER NOT NULL DEFAULT 0 CHECK (avance BETWEEN 0 AND 100),
   estado         TEXT NOT NULL CHECK (estado IN ('Pendiente', 'En curso', 'Completada', 'Retrasada')),
   hito           BOOLEAN NOT NULL DEFAULT false,
+  fase_id        UUID REFERENCES edt_fases(id) ON DELETE SET NULL,
+  edt_actividad_id UUID REFERENCES edt_actividades(id) ON DELETE CASCADE,
   proyecto_id    TEXT NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
   creado_en      TIMESTAMPTZ NOT NULL DEFAULT now(),
   actualizado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
   CHECK (mes_fin >= mes_inicio)
 );
 
+ALTER TABLE actividades ADD COLUMN IF NOT EXISTS fase_id UUID REFERENCES edt_fases(id) ON DELETE SET NULL;
+ALTER TABLE actividades ADD COLUMN IF NOT EXISTS edt_actividad_id UUID REFERENCES edt_actividades(id) ON DELETE CASCADE;
+
 CREATE INDEX IF NOT EXISTS ix_actividades_proyecto ON actividades (proyecto_id);
+CREATE INDEX IF NOT EXISTS ix_actividades_fase ON actividades (fase_id);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_actividades_edt
+  ON actividades (edt_actividad_id) WHERE edt_actividad_id IS NOT NULL;
 
 DROP TRIGGER IF EXISTS actividades_touch ON actividades;
 CREATE TRIGGER actividades_touch

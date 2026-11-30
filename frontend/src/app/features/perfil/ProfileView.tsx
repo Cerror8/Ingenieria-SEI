@@ -6,6 +6,7 @@ import {
   Image as ImageIcon,
   KeyRound,
   Mail,
+  Palette,
   Phone,
   QrCode,
   RefreshCw,
@@ -17,6 +18,8 @@ import {
 import { api } from "../../api/client";
 import { useAuth } from "../../auth/AuthProvider";
 import { SectionHero } from "../../components/SectionHero";
+import { SelectorTema } from "../../components/ControlTema";
+import type { Tema } from "../../lib/tema";
 import type { Rol } from "../../types";
 
 const ROL_ETIQUETA: Record<Rol, string> = {
@@ -41,7 +44,15 @@ function fechaLarga(iso: string | null) {
   }).format(new Date(iso));
 }
 
-export function ProfileView({ onShowToast }: { onShowToast: (msg: string) => void }) {
+export function ProfileView({
+  onShowToast,
+  tema,
+  onCambiarTema,
+}: {
+  onShowToast: (msg: string) => void;
+  tema: Tema;
+  onCambiarTema: (tema: Tema) => void;
+}) {
   const { usuario, actualizarPerfil, cambiarCorreo, cambiarPassword } = useAuth();
   const [nombre, setNombre] = useState(usuario?.nombre ?? "");
   const [fotoUrl, setFotoUrl] = useState(usuario?.fotoUrl ?? "");
@@ -318,6 +329,19 @@ export function ProfileView({ onShowToast }: { onShowToast: (msg: string) => voi
         </section>
 
         <div className="space-y-5">
+          <section className="rounded-lg border border-slate-200/80 bg-white p-6 shadow-sm">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-gray-800">
+              <Palette className="h-4 w-4 text-[#C2410C]" />
+              Apariencia
+            </h2>
+            <p className="mt-0.5 text-xs text-gray-500">
+              Elige el tema de la interfaz. La preferencia se guarda en este navegador.
+            </p>
+            <div className="mt-4">
+              <SelectorTema tema={tema} onCambiar={onCambiarTema} />
+            </div>
+          </section>
+
           <section className="rounded-lg border border-slate-200/80 bg-white p-6 shadow-sm">
             <h2 className="text-sm font-bold text-gray-800">Datos del perfil</h2>
             <p className="mt-0.5 text-xs text-gray-500">

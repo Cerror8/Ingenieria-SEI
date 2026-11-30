@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { ProjectStatus, IndicatorStatus } from "../types";
 import { STATUS_CFG, IND_CFG } from "../constants";
+import { useValorAnimado } from "../lib/useValorAnimado";
 
 export function StatusBadge({ status }: { status: ProjectStatus }) {
   const c = STATUS_CFG[status];
@@ -33,10 +34,35 @@ export function IndBadge({ status }: { status: IndicatorStatus }) {
   );
 }
 
-export function Bar2({ value, color = "bg-orange-500", h = "h-1.5" }: { value: number; color?: string; h?: string }) {
+export function Bar2({
+  value,
+  color = "bg-orange-500",
+  h = "h-1.5",
+  colorHex,
+}: {
+  value: number;
+  color?: string;
+  h?: string;
+  colorHex?: string;
+}) {
+  const objetivo = Math.min(Math.max(value, 0), 100);
+  const [ancho, setAncho] = useState(0);
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setAncho(objetivo);
+      return;
+    }
+    const frame = requestAnimationFrame(() => setAncho(objetivo));
+    return () => cancelAnimationFrame(frame);
+  }, [objetivo]);
+
   return (
-    <div className={`w-full bg-slate-100 overflow-hidden ${h}`}>
-      <div className={`${h} transition-all ${color}`} style={{ width: `${Math.min(value, 100)}%` }} />
+    <div className={`w-full overflow-hidden bg-slate-100 ${h}`}>
+      <div
+        className={`${h} transition-[width] duration-700 ease-out ${colorHex ? "" : color}`}
+        style={{ width: `${ancho}%`, ...(colorHex ? { backgroundColor: colorHex } : {}) }}
+      />
     </div>
   );
 }
@@ -61,13 +87,14 @@ export function KpiCard({ title, value, icon: Icon, trend, trendLabel, color = "
   title: string; value: string; icon: React.ElementType;
   trend?: "up" | "down"; trendLabel?: string; color?: string; bg?: string;
 }) {
+  const valorMostrado = useValorAnimado(value);
   return (
-    <div className="group relative min-w-0 overflow-hidden rounded-lg border border-slate-200/80 bg-white p-4">
+    <div className="sei-lift group relative min-w-0 overflow-hidden rounded-lg border border-slate-200/80 bg-white p-4">
       <span className="absolute left-0 top-0 h-6 w-[3px] bg-[#F39200]" />
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="sei-label text-slate-400">{title}</p>
-          <p className={`sei-figure mt-1.5 text-2xl font-semibold leading-none ${color}`}>{value}</p>
+          <p className={`sei-figure mt-1.5 text-2xl font-semibold leading-none ${color}`}>{valorMostrado}</p>
         </div>
         <div className={`${bg} flex-shrink-0 p-1.5`}>
           <Icon className={`h-4 w-4 ${color}`} />

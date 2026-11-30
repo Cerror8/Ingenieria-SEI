@@ -56,6 +56,7 @@ export type FilaActividadNueva = {
   avance: number;
   estado: string;
   hito: boolean;
+  faseId: string | null;
 };
 
 export type ActividadFila = {
@@ -68,6 +69,10 @@ export type ActividadFila = {
   estado: string;
   hito: boolean;
   proyectoId: string;
+  faseId: string | null;
+  edtActividadId: string | null;
+  faseNombre: string | null;
+  faseOrden: number | null;
 };
 
 export class ProyectosRepositorio {
@@ -118,7 +123,14 @@ export class ProyectosRepositorio {
     ] = await Promise.all([
       this.db.query(`SELECT ${CAMPOS_INDICADOR} FROM indicadores WHERE proyecto_id = $1 ORDER BY creado_en, id`, [id]),
       this.db.query(`SELECT ${CAMPOS_DOCUMENTO} FROM documentos WHERE proyecto_id = $1 ORDER BY ${ORDEN_DOCUMENTOS}`, [id]),
-      this.db.query(`SELECT ${CAMPOS_ACTIVIDAD} FROM actividades WHERE proyecto_id = $1 ORDER BY mes_inicio, id`, [id]),
+      this.db.query(
+        `SELECT ${CAMPOS_ACTIVIDAD}
+           FROM actividades a
+           LEFT JOIN edt_fases f ON f.id = a.fase_id
+          WHERE a.proyecto_id = $1
+          ORDER BY a.fase_id NULLS LAST, f.orden, a.mes_inicio, a.id`,
+        [id],
+      ),
       this.db.query(`SELECT ${CAMPOS_DESEMBOLSO} FROM desembolsos WHERE proyecto_id = $1 ORDER BY fecha, creado_en`, [id]),
     ]);
     return { indicadores, documentos, actividades, desembolsos };
@@ -309,11 +321,11 @@ export class ProyectosRepositorio {
   }
 
   async crearActividad(fila: FilaActividadNueva): Promise<ActividadFila> {
-    const { rows } = await this.db.query<ActividadFila>(
+    const { rows } = await this.db.query<{ id: string }>(
       `INSERT INTO actividades
-         (id, nombre, responsable, mes_inicio, mes_fin, avance, estado, hito, proyecto_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-       RETURNING ${CAMPOS_ACTIVIDAD}`,
+         (id, nombre, responsable, mes_inicio, mes_fin, avance, estado, hito, proyecto_id, fase_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING id`,
       [
         fila.id,
         fila.nombre,
@@ -324,26 +336,29 @@ export class ProyectosRepositorio {
         fila.estado,
         fila.hito,
         fila.proyectoId,
+        fila.faseId,
       ],
     );
-    return rows[0];
+    return (await this.actividad(rows[0].id, fila.proyectoId))!;
   }
 
   async actividad(id: string, proyectoId: string): Promise<ActividadFila | null> {
     const { rows } = await this.db.query<ActividadFila>(
-      `SELECT ${CAMPOS_ACTIVIDAD} FROM actividades WHERE id = $1 AND proyecto_id = $2`,
+      `SELECT ${CAMPOS_ACTIVIDAD}
+         FROM actividades a
+         LEFT JOIN edt_fases f ON f.id = a.fase_id
+        WHERE a.id = $1 AND a.proyecto_id = $2`,
       [id, proyectoId],
     );
     return rows[0] ?? null;
   }
 
   async actualizarActividad(fila: FilaActividadNueva): Promise<ActividadFila> {
-    const { rows } = await this.db.query<ActividadFila>(
+    await this.db.query(
       `UPDATE actividades SET
          nombre = $3, responsable = $4, mes_inicio = $5, mes_fin = $6,
-         avance = $7, estado = $8, hito = $9
-       WHERE id = $1 AND proyecto_id = $2
-       RETURNING ${CAMPOS_ACTIVIDAD}`,
+         avance = $7, estado = $8, hito = $9, fase_id = $10
+       WHERE id = $1 AND proyecto_id = $2`,
       [
         fila.id,
         fila.proyectoId,
@@ -354,9 +369,18 @@ export class ProyectosRepositorio {
         fila.avance,
         fila.estado,
         fila.hito,
+        fila.faseId,
       ],
     );
-    return rows[0];
+    return (await this.actividad(fila.id, fila.proyectoId))!;
+  }
+
+  async faseDelProyecto(faseId: string, proyectoId: string): Promise<boolean> {
+    const { rows } = await this.db.query(
+      "SELECT 1 FROM edt_fases WHERE id = $1 AND proyecto_id = $2",
+      [faseId, proyectoId],
+    );
+    return Boolean(rows[0]);
   }
 
   async eliminarActividad(id: string, proyectoId: string): Promise<boolean> {

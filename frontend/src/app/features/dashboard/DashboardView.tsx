@@ -24,7 +24,7 @@ import {
 } from "recharts";
 import { api, mapIndicador, mapProyecto, type DashboardApi } from "../../api/client";
 import { StatusBadge, IndBadge, Bar2, KpiCard } from "../../components/shared";
-import { chartColor } from "../../lib/chartColors";
+import { chartColor, ejeChart, estiloTooltip, gridChart } from "../../lib/chartColors";
 import { SectionHero } from "../../components/SectionHero";
 import { CargandoModule, ErrorModule } from "../../components/DataState";
 import type { Indicator, Project } from "../../types";
@@ -158,7 +158,7 @@ export function DashboardView({ onProjectSelect, onOpenReports }: {
                       <Cell key={`donut-${i}`} fill={e.color} opacity={activeSeg && activeSeg !== e.name ? 0.35 : 1} cursor="pointer" />
                     ))}
                   </Pie>
-                  <Tooltip key="tooltip" formatter={(v: number, n: string) => [v, n]} contentStyle={{ fontSize: 12, borderRadius: 6, border: "1px solid #e5e7eb" }} />
+                  <Tooltip key="tooltip" formatter={(v: number, n: string) => [v, n]} contentStyle={estiloTooltip} />
                 </PieChart>
               </div>
               <div className="flex-1 space-y-2">
@@ -185,9 +185,11 @@ export function DashboardView({ onProjectSelect, onOpenReports }: {
                   <span className="max-w-[220px] truncate text-xs text-gray-600">{d.nombre}</span>
                   <span className="sei-figure ml-2 text-xs font-semibold text-gray-800">{d.avance}%</span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100">
-                  <div className="h-2 rounded-full" style={{ width: `${d.avance}%`, backgroundColor: d.avance >= 70 ? "#10B981" : d.avance >= 40 ? "#EA580C" : "#F59E0B" }} />
-                </div>
+                <Bar2
+                  value={d.avance}
+                  h="h-2"
+                  colorHex={d.avance >= 70 ? "#10B981" : d.avance >= 40 ? "#EA580C" : "#F59E0B"}
+                />
               </div>
             ))}
             {datos.avances.length === 0 && (
@@ -209,10 +211,10 @@ export function DashboardView({ onProjectSelect, onOpenReports }: {
           ) : (
             <ResponsiveContainer width="100%" height={190}>
               <BarChart data={datos.presupuestos} layout="vertical" margin={{ top: 0, right: 16, left: 8, bottom: 0 }}>
-                <CartesianGrid key="grid" strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
-                <XAxis key="xaxis" type="number" domain={[0, 100]} tick={{ fontSize: 11 }} />
-                <YAxis key="yaxis" type="category" dataKey="id" tick={{ fontSize: 10 }} width={118} />
-                <Tooltip key="tooltip" formatter={(v: number) => [`${v}%`, "Ejecución"]} contentStyle={{ fontSize: 12, borderRadius: 6, border: "1px solid #e5e7eb" }} />
+                <CartesianGrid key="grid" strokeDasharray="3 3" horizontal={false} stroke={gridChart} />
+                <XAxis key="xaxis" type="number" domain={[0, 100]} tick={{ fontSize: 11, fill: ejeChart }} />
+                <YAxis key="yaxis" type="category" dataKey="id" tick={{ fontSize: 10, fill: ejeChart }} width={118} />
+                <Tooltip key="tooltip" formatter={(v: number) => [`${v}%`, "Ejecución"]} contentStyle={estiloTooltip} />
                 <Bar key="bar" dataKey="ejecucionPct" name="Ejecución" radius={[0, 4, 4, 0]} barSize={13}>
                   {datos.presupuestos.map((d, i) => (
                     <Cell key={`presupuesto-${d.id}`} fill={chartColor(i)} />
@@ -232,10 +234,10 @@ export function DashboardView({ onProjectSelect, onOpenReports }: {
           ) : (
             <ResponsiveContainer width="100%" height={190}>
               <BarChart data={lineas} layout="vertical" margin={{ top: 0, right: 16, left: 8, bottom: 0 }}>
-                <CartesianGrid key="grid" strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
-                <XAxis key="xaxis" type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
-                <YAxis key="yaxis" type="category" dataKey="line" tick={{ fontSize: 10 }} width={138} />
-                <Tooltip key="tooltip" contentStyle={{ fontSize: 12, borderRadius: 6, border: "1px solid #e5e7eb" }} />
+                <CartesianGrid key="grid" strokeDasharray="3 3" horizontal={false} stroke={gridChart} />
+                <XAxis key="xaxis" type="number" allowDecimals={false} tick={{ fontSize: 11, fill: ejeChart }} />
+                <YAxis key="yaxis" type="category" dataKey="line" tick={{ fontSize: 10, fill: ejeChart }} width={138} />
+                <Tooltip key="tooltip" contentStyle={estiloTooltip} />
                 <Bar key="bar" dataKey="count" name="Proyectos" radius={[0, 4, 4, 0]} barSize={13}>
                   {lineas.map((l, i) => (
                     <Cell key={`linea-${l.line}`} fill={chartColor(i)} />

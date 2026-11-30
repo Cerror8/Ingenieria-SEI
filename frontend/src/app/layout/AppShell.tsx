@@ -3,6 +3,8 @@ import { Menu } from "lucide-react";
 import type { ViewType } from "../types";
 import { Crumb } from "../components/shared";
 import { Toast } from "../components/Toast";
+import { BotonTema } from "../components/ControlTema";
+import { useTema } from "../lib/tema";
 import { Sidebar } from "./Sidebar";
 import { ProfileMenu } from "./ProfileMenu";
 import { NotificationsMenu } from "./NotificationsMenu";
@@ -40,6 +42,7 @@ const CLAVE_SIDEBAR = "sei-sidebar-colapsado";
 
 export function AppShell() {
   const [view, setView] = useState<ViewType>("dashboard");
+  const { tema, setTema, alternar } = useTema();
   const [sidebarColapsado, setSidebarColapsado] = useState(
     () => window.localStorage.getItem(CLAVE_SIDEBAR) === "1",
   );
@@ -85,7 +88,7 @@ export function AppShell() {
   };
 
   return (
-    <div className="sei-blueprint-light flex h-screen overflow-hidden bg-[#F8FAFC]">
+    <div className="sei-blueprint-light flex h-screen overflow-hidden bg-[var(--t-fondo)]">
       <Sidebar
         currentView={view}
         onNavigate={navigate}
@@ -129,13 +132,18 @@ export function AppShell() {
               <span className="h-1.5 w-1.5 bg-emerald-500" />
               Sesión activa
             </div>
+            <BotonTema tema={tema} onAlternar={alternar} />
             <NotificationsMenu onNavigate={navigate} />
             <ProfileMenu onNavigate={navigate} />
           </div>
         </header>
 
         <main className="sei-app flex-1 overflow-y-auto p-4 sm:p-6">
-          {view === "dashboard" && (
+          <div
+            key={view === "project-detail" ? `${view}-${selectedProjectId}-${projectTab}` : view}
+            className="sei-vista"
+          >
+            {view === "dashboard" && (
             <DashboardView
               onProjectSelect={selectProject}
               onOpenReports={() => navigate("informes")}
@@ -179,7 +187,14 @@ export function AppShell() {
           {view === "calendario" && <CalendarView />}
           {view === "formatos" && <FormatosView />}
           {view === "usuarios" && <UsuariosView onShowToast={showToast} />}
-          {view === "perfil" && <ProfileView onShowToast={showToast} />}
+          {view === "perfil" && (
+            <ProfileView
+              onShowToast={showToast}
+              tema={tema}
+              onCambiarTema={setTema}
+            />
+          )}
+          </div>
         </main>
       </div>
 

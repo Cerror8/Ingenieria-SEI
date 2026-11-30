@@ -318,6 +318,72 @@
   }
 }
 
+@keyframes sei-vista {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sei-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@layer utilities {
+  .sei-vista {
+    animation: sei-vista 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .sei-esqueleto {
+    border-radius: 6px;
+    background-color: #eef1f5;
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.85) 50%,
+      transparent 100%
+    );
+    background-size: 200% 100%;
+    animation: sei-shimmer 1.3s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sei-vista,
+  .sei-fade-up,
+  .sei-pop,
+  .sei-esqueleto {
+    animation: none !important;
+  }
+
+  .sei-lift {
+    transition: none;
+  }
+
+  .sei-lift:hover {
+    transform: none;
+    box-shadow: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sei-fade-up,
   .sei-pop {
@@ -332,3 +398,228 @@
     transform: none;
   }
 }
+
+/* ============================================================
+   Tema de la aplicación: variables de superficie
+   ============================================================ */
+
+:root {
+  --t-fondo: #f8fafc;
+  --t-tarjeta: #ffffff;
+  --t-tarjeta-2: #f1f5f9;
+  --t-borde: rgba(27, 27, 27, 0.1);
+  --t-borde-fuerte: rgba(27, 27, 27, 0.18);
+  --t-texto: #1e293b;
+  --t-texto-2: #475569;
+  --t-muted: #64748b;
+  --t-grid: #f1f5f9;
+}
+
+.dark {
+  --t-fondo: #151618;
+  --t-tarjeta: #1e2023;
+  --t-tarjeta-2: #26282c;
+  --t-borde: rgba(255, 255, 255, 0.09);
+  --t-borde-fuerte: rgba(255, 255, 255, 0.16);
+  --t-texto: #f2f3f5;
+  --t-texto-2: #c8cdd4;
+  --t-muted: #9aa1aa;
+  --t-grid: rgba(255, 255, 255, 0.07);
+  --grid-line: rgba(255, 255, 255, 0.05);
+  color-scheme: dark;
+}
+
+/* Superficies */
+.dark .bg-white { background-color: var(--t-tarjeta); }
+.dark .bg-white\/95 { background-color: rgba(21, 22, 24, 0.94); }
+.dark .bg-white\/85 { background-color: rgba(30, 32, 35, 0.88); }
+.dark .bg-white\/70 { background-color: rgba(30, 32, 35, 0.72); }
+.dark .bg-gray-50,
+.dark .bg-slate-50 { background-color: #24262a; }
+.dark .bg-gray-100,
+.dark .bg-slate-100 { background-color: #2c2f33; }
+.dark .bg-gray-200,
+.dark .bg-slate-200,
+.dark .bg-gray-300,
+.dark .bg-slate-300 { background-color: #383c41; }
+.dark .bg-gray-50\/40 { background-color: rgba(255, 255, 255, 0.03); }
+.dark .bg-gray-50\/50 { background-color: rgba(255, 255, 255, 0.035); }
+.dark .bg-gray-50\/60 { background-color: rgba(255, 255, 255, 0.04); }
+.dark .bg-gray-50\/70 { background-color: rgba(255, 255, 255, 0.045); }
+.dark .bg-gray-50\/80 { background-color: rgba(255, 255, 255, 0.05); }
+.dark .bg-slate-50\/60 { background-color: rgba(255, 255, 255, 0.04); }
+.dark .bg-slate-50\/70 { background-color: rgba(255, 255, 255, 0.045); }
+.dark .bg-slate-50\/80 { background-color: rgba(255, 255, 255, 0.05); }
+.dark .hover\:bg-white:hover { background-color: rgba(255, 255, 255, 0.06); }
+.dark .hover\:bg-gray-50:hover,
+.dark .hover\:bg-slate-50:hover { background-color: rgba(255, 255, 255, 0.05); }
+.dark .hover\:bg-gray-50\/50:hover,
+.dark .hover\:bg-gray-50\/60:hover { background-color: rgba(255, 255, 255, 0.06); }
+.dark .hover\:bg-gray-100:hover,
+.dark .hover\:bg-slate-100:hover { background-color: rgba(255, 255, 255, 0.07); }
+.dark .hover\:bg-gray-200:hover,
+.dark .hover\:bg-slate-200:hover { background-color: rgba(255, 255, 255, 0.1); }
+.dark .focus\:bg-white:focus { background-color: var(--t-tarjeta); }
+
+/* La placa del logo conserva fondo blanco para que el isotipo se lea */
+.dark aside[aria-label="Menú principal"] .bg-white { background-color: #ffffff; }
+
+/* Texto */
+.dark .text-gray-900,
+.dark .text-slate-900 { color: #f3f4f6; }
+.dark .text-gray-800,
+.dark .text-slate-800 { color: #e7e9ec; }
+.dark .text-gray-700,
+.dark .text-slate-700 { color: #d6dade; }
+.dark .text-gray-600,
+.dark .text-slate-600 { color: #bfc5cc; }
+.dark .text-gray-500,
+.dark .text-slate-500 { color: #a3aab3; }
+.dark .text-gray-400,
+.dark .text-slate-400 { color: #8f969f; }
+.dark .text-gray-300,
+.dark .text-slate-300 { color: #6f767f; }
+.dark .hover\:text-gray-600:hover,
+.dark .hover\:text-slate-600:hover { color: #d6dade; }
+.dark .hover\:text-slate-700:hover { color: #e7e9ec; }
+
+/* Acentos de la marca sobre fondos oscuros */
+.dark .text-\[\#1B1B1B\] { color: #f2f3f5; }
+.dark .hover\:text-\[\#1B1B1B\]:hover { color: #f2f3f5; }
+.dark .text-\[\#9A3412\] { color: #fdba74; }
+.dark .hover\:text-\[\#9A3412\]:hover { color: #fdba74; }
+.dark .text-\[\#C2410C\] { color: #fb923c; }
+.dark .hover\:text-\[\#C2410C\]:hover { color: #fb923c; }
+.dark .text-\[\#706F6F\] { color: #a3aab3; }
+.dark .text-\[\#B3B2B2\] { color: #8f969f; }
+.dark .text-\[\#B45309\] { color: #fbbf24; }
+.dark .hover\:text-\[\#92400E\]:hover { color: #fcd34d; }
+
+/* Los botones de acento mantienen tinta oscura sobre naranja */
+.dark .bg-\[\#F39200\].text-\[\#1B1B1B\],
+.dark .hover\:bg-\[\#FFAA2B\].text-\[\#1B1B1B\],
+.dark .bg-\[\#F39200\].hover\:text-\[\#1B1B1B\]:hover { color: #1b1b1b; }
+
+/* Bordes y separadores */
+.dark .border-gray-100,
+.dark .border-slate-100 { border-color: rgba(255, 255, 255, 0.06); }
+.dark .bg-\[\#ECECEC\] { background-color: rgba(255, 255, 255, 0.09); }
+.dark .border-\[\#ECECEC\] { border-color: rgba(255, 255, 255, 0.09); }
+.dark .hover\:bg-\[\#F1F1F1\]:hover { background-color: rgba(255, 255, 255, 0.07); }
+.dark .border-gray-200,
+.dark .border-slate-200,
+.dark .border-slate-200\/80 { border-color: var(--t-borde); }
+.dark .border-gray-300,
+.dark .border-slate-300 { border-color: rgba(255, 255, 255, 0.18); }
+.dark .border-gray-50 { border-color: rgba(255, 255, 255, 0.04); }
+.dark .divide-gray-50 > :not([hidden]) ~ :not([hidden]),
+.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: rgba(255, 255, 255, 0.07); }
+
+/* Estados: tintes translúcidos sobre grafito */
+.dark .bg-red-50,
+.dark .hover\:bg-red-50:hover { background-color: rgba(239, 68, 68, 0.12); }
+.dark .bg-red-100 { background-color: rgba(239, 68, 68, 0.18); }
+.dark .border-red-100 { border-color: rgba(248, 113, 113, 0.22); }
+.dark .border-red-200 { border-color: rgba(248, 113, 113, 0.32); }
+.dark .text-red-700 { color: #fca5a5; }
+.dark .text-red-600,
+.dark .text-red-500 { color: #f87171; }
+
+.dark .bg-amber-50,
+.dark .hover\:bg-amber-50:hover { background-color: rgba(245, 158, 11, 0.12); }
+.dark .bg-amber-100 { background-color: rgba(245, 158, 11, 0.18); }
+.dark .border-amber-100 { border-color: rgba(251, 191, 36, 0.22); }
+.dark .border-amber-200 { border-color: rgba(251, 191, 36, 0.32); }
+.dark .text-amber-800 { color: #fde68a; }
+.dark .text-amber-700 { color: #fcd34d; }
+.dark .text-amber-600 { color: #fbbf24; }
+
+.dark .bg-emerald-50 { background-color: rgba(16, 185, 129, 0.12); }
+.dark .bg-emerald-100 { background-color: rgba(16, 185, 129, 0.18); }
+.dark .border-emerald-100 { border-color: rgba(52, 211, 153, 0.2); }
+.dark .border-emerald-200 { border-color: rgba(52, 211, 153, 0.3); }
+.dark .text-emerald-800 { color: #a7f3d0; }
+.dark .text-emerald-700 { color: #6ee7b7; }
+.dark .text-emerald-600 { color: #34d399; }
+
+.dark .bg-green-50 { background-color: rgba(34, 197, 94, 0.12); }
+.dark .border-green-200 { border-color: rgba(74, 222, 128, 0.3); }
+.dark .text-green-800 { color: #bbf7d0; }
+.dark .text-green-700 { color: #86efac; }
+
+.dark .bg-sky-50 { background-color: rgba(14, 165, 233, 0.12); }
+.dark .border-sky-200 { border-color: rgba(56, 189, 248, 0.3); }
+.dark .text-sky-700 { color: #7dd3fc; }
+.dark .text-sky-600 { color: #38bdf8; }
+
+.dark .bg-blue-50 { background-color: rgba(59, 130, 246, 0.12); }
+.dark .border-blue-200 { border-color: rgba(96, 165, 250, 0.3); }
+.dark .text-blue-700 { color: #93c5fd; }
+
+.dark .bg-violet-50 { background-color: rgba(139, 92, 246, 0.14); }
+.dark .border-violet-200 { border-color: rgba(167, 139, 250, 0.32); }
+.dark .text-violet-700 { color: #c4b5fd; }
+
+.dark .bg-rose-50 { background-color: rgba(244, 63, 94, 0.12); }
+.dark .border-rose-200 { border-color: rgba(251, 113, 133, 0.32); }
+.dark .text-rose-700 { color: #fda4af; }
+
+.dark .bg-orange-50 { background-color: rgba(243, 146, 0, 0.1); }
+.dark .bg-orange-100 { background-color: rgba(243, 146, 0, 0.18); }
+.dark .hover\:bg-orange-50:hover { background-color: rgba(243, 146, 0, 0.16); }
+.dark .hover\:bg-orange-100:hover { background-color: rgba(243, 146, 0, 0.22); }
+.dark .border-orange-100 { border-color: rgba(243, 146, 0, 0.22); }
+.dark .border-orange-200 { border-color: rgba(243, 146, 0, 0.32); }
+.dark .text-orange-900 { color: #fed7aa; }
+.dark .text-orange-700 { color: #fdba74; }
+.dark .text-orange-600 { color: #fb923c; }
+.dark .text-indigo-700 { color: #c7d2fe; }
+.dark .text-indigo-600 { color: #a5b4fc; }
+
+/* Tintes de fila translúcidos (resumen de proyecto, listas y avisos) */
+.dark .bg-orange-50\/5,
+.dark .hover\:bg-orange-50\/5:hover,
+.dark .bg-orange-50\/10,
+.dark .hover\:bg-orange-50\/10:hover { background-color: rgba(243, 146, 0, 0.05); }
+.dark .bg-orange-50\/20,
+.dark .hover\:bg-orange-50\/20:hover,
+.dark .bg-orange-50\/30,
+.dark .bg-orange-50\/40 { background-color: rgba(243, 146, 0, 0.07); }
+.dark .bg-orange-50\/50,
+.dark .bg-orange-50\/60,
+.dark .bg-orange-50\/70 { background-color: rgba(243, 146, 0, 0.09); }
+.dark .bg-orange-50\/80 { background-color: rgba(243, 146, 0, 0.11); }
+
+.dark .bg-sky-50\/60 { background-color: rgba(14, 165, 233, 0.12); }
+.dark .bg-amber-50\/20,
+.dark .bg-amber-50\/30 { background-color: rgba(245, 158, 11, 0.07); }
+.dark .bg-amber-50\/50,
+.dark .bg-amber-50\/60 { background-color: rgba(245, 158, 11, 0.12); }
+.dark .bg-emerald-50\/40 { background-color: rgba(16, 185, 129, 0.07); }
+.dark .bg-emerald-50\/60 { background-color: rgba(16, 185, 129, 0.12); }
+.dark .bg-indigo-50\/60 { background-color: rgba(99, 102, 241, 0.14); }
+.dark .bg-violet-50\/50 { background-color: rgba(139, 92, 246, 0.12); }
+.dark .bg-red-50\/30 { background-color: rgba(239, 68, 68, 0.08); }
+
+/* Sombras y esqueletos */
+.dark .shadow-sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
+.dark .shadow-lg { box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.8); }
+.dark .sei-esqueleto {
+  background-color: #26282c;
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.06) 50%,
+    transparent 100%
+  );
+}
+
+/* Tablas del área de trabajo */
+.dark .sei-app table thead th { color: #9aa1aa; }
+.dark .sei-app table tbody td { border-bottom-color: rgba(255, 255, 255, 0.07); }
+.dark .sei-app table tbody tr:hover { background-color: rgba(243, 146, 0, 0.07); }
+
+/* Selectores nativos */
+.dark select,
+.dark input,
+.dark textarea { color-scheme: dark; }

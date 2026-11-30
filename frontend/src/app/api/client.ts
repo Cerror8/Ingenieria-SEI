@@ -358,6 +358,10 @@ export type ActividadApi = {
   estado: GanttActivity["status"];
   hito: boolean;
   proyectoId: string;
+  faseId: string | null;
+  edtActividadId: string | null;
+  faseNombre: string | null;
+  faseOrden: number | null;
 };
 
 export type DashboardApi = {
@@ -398,6 +402,7 @@ export type NuevaActividad = {
   avance?: number;
   estado?: GanttActivity["status"];
   hito?: boolean;
+  faseId?: string | null;
 };
 
 export type NuevoDesembolso = {
@@ -738,6 +743,10 @@ export const mapActividad = (a: ActividadApi): GanttActivity => ({
   progress: a.avance,
   status: a.estado,
   isMilestone: a.hito,
+  faseId: a.faseId,
+  faseNombre: a.faseNombre,
+  faseOrden: a.faseOrden,
+  edtActividadId: a.edtActividadId,
 });
 
 export const api = {

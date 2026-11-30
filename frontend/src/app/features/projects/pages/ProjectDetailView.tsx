@@ -22,7 +22,7 @@ import { PresupuestoTab } from "../PresupuestoTab";
 import { InformesView } from "../../informes/InformesView";
 import { ACT_STATUS_CFG, GANTT_MONTHS, PROJ_TABS } from "../../../constants";
 import { fmt } from "../../../lib/format";
-import { chartColor } from "../../../lib/chartColors";
+import { chartColor, ejeChart, estiloTooltipCompacto, gridChart } from "../../../lib/chartColors";
 import { StatusBadge, Bar2, Crumb } from "../../../components/shared";
 
 export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, onEdit, onShowToast }: {
@@ -330,10 +330,10 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                       </p>
                       <ResponsiveContainer width="100%" height={190}>
                         <LineChart data={puntosCurva} margin={{ top: 6, right: 12, left: -18, bottom: 0 }}>
-                          <CartesianGrid key="grid" strokeDasharray="3 3" stroke="#f1f5f9" />
-                          <XAxis key="xaxis" dataKey="fecha" tick={{ fontSize: 10 }} tickFormatter={etiquetaCurva} interval="preserveStartEnd" minTickGap={18} />
-                          <YAxis key="yaxis" tick={{ fontSize: 10 }} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} />
-                          <Tooltip key="tooltip" labelFormatter={etiquetaCurva} formatter={(v: number, nombre: string) => [v == null ? "—" : `${v}%`, nombre]} contentStyle={{ fontSize: 11, borderRadius: 6 }} />
+                          <CartesianGrid key="grid" strokeDasharray="3 3" stroke={gridChart} />
+                          <XAxis key="xaxis" dataKey="fecha" tick={{ fontSize: 10, fill: ejeChart }} tickFormatter={etiquetaCurva} interval="preserveStartEnd" minTickGap={18} />
+                          <YAxis key="yaxis" tick={{ fontSize: 10, fill: ejeChart }} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} />
+                          <Tooltip key="tooltip" labelFormatter={etiquetaCurva} formatter={(v: number, nombre: string) => [v == null ? "—" : `${v}%`, nombre]} contentStyle={estiloTooltipCompacto} />
                           <Legend key="legend" iconType="plainline" wrapperStyle={{ fontSize: 11 }} />
                           <Line key="programado" type="monotone" dataKey="avanceProgramado" name="Programado" stroke={chartColor(0)} strokeDasharray="6 4" strokeWidth={2} dot={false} />
                           <Line key="real" type="monotone" dataKey="avanceReal" name="Real" stroke={chartColor(1)} strokeWidth={2.5} dot={puntosCurva.length <= 14 ? { r: 2.5 } : false} connectNulls={false} />
@@ -352,10 +352,10 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                       </p>
                       <ResponsiveContainer width="100%" height={190}>
                         <LineChart data={puntosCurva} margin={{ top: 6, right: 12, left: -18, bottom: 0 }}>
-                          <CartesianGrid key="grid" strokeDasharray="3 3" stroke="#f1f5f9" />
-                          <XAxis key="xaxis" dataKey="fecha" tick={{ fontSize: 10 }} tickFormatter={etiquetaCurva} interval="preserveStartEnd" minTickGap={18} />
-                          <YAxis key="yaxis" tick={{ fontSize: 10 }} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} />
-                          <Tooltip key="tooltip" labelFormatter={etiquetaCurva} formatter={(v: number, nombre: string) => [v == null ? "—" : `${v}%`, nombre]} contentStyle={{ fontSize: 11, borderRadius: 6 }} />
+                          <CartesianGrid key="grid" strokeDasharray="3 3" stroke={gridChart} />
+                          <XAxis key="xaxis" dataKey="fecha" tick={{ fontSize: 10, fill: ejeChart }} tickFormatter={etiquetaCurva} interval="preserveStartEnd" minTickGap={18} />
+                          <YAxis key="yaxis" tick={{ fontSize: 10, fill: ejeChart }} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} />
+                          <Tooltip key="tooltip" labelFormatter={etiquetaCurva} formatter={(v: number, nombre: string) => [v == null ? "—" : `${v}%`, nombre]} contentStyle={estiloTooltipCompacto} />
                           <Legend key="legend" iconType="plainline" wrapperStyle={{ fontSize: 11 }} />
                           <Line key="programado" type="monotone" dataKey="ejecucionProgramada" name="Programado" stroke={chartColor(2)} strokeDasharray="6 4" strokeWidth={2} dot={false} />
                           <Line key="real" type="monotone" dataKey="ejecucionReal" name="Real" stroke={chartColor(3)} strokeWidth={2.5} dot={puntosCurva.length <= 14 ? { r: 2.5 } : false} connectNulls={false} />

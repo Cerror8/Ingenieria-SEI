@@ -161,6 +161,7 @@ export class EdtServicio {
     }
 
     await this.repo.crearTareaDeActividad(proyecto, fase, actividad);
+    await this.repo.sincronizarHito(actividad.id);
     await this.repo.recalcularAvance(proyecto.id);
 
     await registrarAuditoria({
@@ -251,6 +252,7 @@ export class EdtServicio {
     }
 
     await this.repo.sincronizarTareas(actual.id);
+    await this.repo.sincronizarHito(actual.id);
     await this.repo.recalcularAvance(actual.proyectoId);
 
     const actualizada = await this.repo.actividad(actual.id);

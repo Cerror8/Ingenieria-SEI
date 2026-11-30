@@ -260,6 +260,20 @@ export function asegurarEsquema(): Promise<void> {
         CREATE UNIQUE INDEX IF NOT EXISTS ux_edt_actividad_clave
           ON edt_actividades (proyecto_id, plantilla_clave) WHERE plantilla_clave IS NOT NULL
       `);
+      // Puente Gantt ↔ EDT: los hitos derivados de una actividad EDT cuelgan de su fase.
+      await pool.query(
+        "ALTER TABLE actividades ADD COLUMN IF NOT EXISTS fase_id UUID REFERENCES edt_fases(id) ON DELETE SET NULL",
+      );
+      await pool.query(
+        "ALTER TABLE actividades ADD COLUMN IF NOT EXISTS edt_actividad_id UUID REFERENCES edt_actividades(id) ON DELETE CASCADE",
+      );
+      await pool.query(
+        "CREATE INDEX IF NOT EXISTS ix_actividades_fase ON actividades (fase_id)",
+      );
+      await pool.query(`
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_actividades_edt
+          ON actividades (edt_actividad_id) WHERE edt_actividad_id IS NOT NULL
+      `);
       await pool.query(`
         DO $$
         BEGIN

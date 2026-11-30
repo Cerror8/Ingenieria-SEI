@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Ingeniería SEI</title>
+    <script>
+      try {
+        if (localStorage.getItem("sei-tema") === "oscuro") {
+          document.documentElement.classList.add("dark");
+        }
+      } catch {
+        /* localStorage puede no estar disponible */
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

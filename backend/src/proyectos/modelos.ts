@@ -30,8 +30,10 @@ export const CAMPOS_PROYECTO = `
 `;
 
 export const CAMPOS_ACTIVIDAD = `
-  id, nombre, responsable, mes_inicio AS "mesInicio", mes_fin AS "mesFin",
-  avance, estado, hito, proyecto_id AS "proyectoId"
+  a.id, a.nombre, a.responsable, a.mes_inicio AS "mesInicio", a.mes_fin AS "mesFin",
+  a.avance, a.estado, a.hito, a.proyecto_id AS "proyectoId",
+  a.fase_id AS "faseId", a.edt_actividad_id AS "edtActividadId",
+  f.nombre AS "faseNombre", f.orden AS "faseOrden"
 `;
 
 export const CAMPOS_DESEMBOLSO = `
@@ -114,6 +116,8 @@ const actividadCampos = {
   hito: z.boolean(),
 };
 
+const faseIdSchema = z.string().uuid("La fase es inválida").nullable();
+
 export const crearActividadSchema = z.object({
   nombre: actividadCampos.nombre,
   responsable: actividadCampos.responsable.optional().default("Sin asignar"),
@@ -122,9 +126,10 @@ export const crearActividadSchema = z.object({
   avance: actividadCampos.avance.optional().default(0),
   estado: actividadCampos.estado.optional().default("Pendiente"),
   hito: actividadCampos.hito.optional().default(false),
+  faseId: faseIdSchema.optional(),
 });
 
-export const actualizarActividadSchema = z.object(actividadCampos).partial().strict()
+export const actualizarActividadSchema = z.object({ ...actividadCampos, faseId: faseIdSchema }).partial().strict()
   .refine((datos) => Object.values(datos).some((valor) => valor !== undefined), {
     message: "Envía al menos un dato para actualizar",
   });

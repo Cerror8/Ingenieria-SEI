@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
+import { useValorAnimado } from "../lib/useValorAnimado";
 
 export type KpiHero = {
   label: string;
@@ -14,6 +15,10 @@ const COLUMNAS_KPI: Record<number, string> = {
   4: "sm:grid-cols-4",
   5: "sm:grid-cols-5",
 };
+
+function ValorKpi({ valor }: { valor: string | number }) {
+  return <>{useValorAnimado(valor)}</>;
+}
 
 export function SectionHero({
   eyebrow,
@@ -88,7 +93,7 @@ export function SectionHero({
                   <p className="sei-label">{item.label}</p>
                 </div>
                 <p className="sei-figure mt-1.5 text-[22px] font-semibold leading-none text-white">
-                  {item.value}
+                  <ValorKpi valor={item.value} />
                 </p>
               </div>
             );

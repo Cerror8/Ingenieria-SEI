@@ -6,6 +6,7 @@ import {
   crearTableroFase,
   crearTareaActividad,
   sembrarChecklist,
+  sincronizarHitoDeActividad,
   sincronizarTareasDeActividad,
   type FaseEdt,
   type TipoContrato,
@@ -368,6 +369,10 @@ export class EdtRepositorio {
 
   async sincronizarTareas(actividadId: string): Promise<void> {
     await sincronizarTareasDeActividad(this.db, actividadId);
+  }
+
+  async sincronizarHito(actividadId: string): Promise<void> {
+    await sincronizarHitoDeActividad(this.db, actividadId);
   }
 
   async eliminarTareasDeActividad(actividadId: string): Promise<void> {

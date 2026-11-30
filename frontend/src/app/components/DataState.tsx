@@ -1,10 +1,32 @@
-import { AlertTriangle, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, RefreshCw } from "lucide-react";
 
 export function CargandoModule({ mensaje = "Cargando información…" }: { mensaje?: string }) {
   return (
-    <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 rounded-lg border border-slate-200/80 bg-white shadow-sm">
-      <Loader2 className="h-6 w-6 animate-spin text-[#C2410C]" />
-      <p className="text-sm font-medium text-gray-500">{mensaje}</p>
+    <div
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      className="min-h-[320px] rounded-lg border border-slate-200/80 bg-white p-5 shadow-sm"
+    >
+      <span className="sr-only">{mensaje}</span>
+      <div className="flex items-center justify-between gap-4">
+        <div className="sei-esqueleto h-3 w-40" />
+        <div className="sei-esqueleto h-7 w-24" />
+      </div>
+      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="sei-esqueleto h-20" />
+        ))}
+      </div>
+      <div className="mt-5 space-y-2.5">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div
+            key={i}
+            className="sei-esqueleto h-8"
+            style={{ animationDelay: `${i * 90}ms` }}
+          />
+        ))}
+      </div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { AlertTriangle, Edit2, Plus, Trash2, X } from "lucide-react";
-import { api, mapActividad } from "../../api/client";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { AlertTriangle, Edit2, Lock, Plus, Trash2, X } from "lucide-react";
+import { api, mapActividad, type EdtFaseApi } from "../../api/client";
 import { ACT_STATUS_CFG, GANTT_MONTHS } from "../../constants";
 import type { GanttActivity, UsuarioAsignable } from "../../types";
 
@@ -20,6 +20,7 @@ export function GanttTab({
   onShowToast: (mensaje: string) => void;
 }) {
   const [actividades, setActividades] = useState<GanttActivity[]>([]);
+  const [fases, setFases] = useState<EdtFaseApi[]>([]);
   const [usuarios, setUsuarios] = useState<UsuarioAsignable[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -37,8 +38,13 @@ export function GanttTab({
     setCargando(true);
     setError(null);
     try {
-      const detalle = await api.proyecto(proyectoId);
+      // Las fases EDT agrupan el cronograma; si el proyecto aún no tiene, el Gantt sigue plano.
+      const [detalle, edt] = await Promise.all([
+        api.proyecto(proyectoId),
+        api.edt(proyectoId).catch(() => null),
+      ]);
       setActividades(detalle.actividades.map(mapActividad));
+      setFases(edt?.fases ?? []);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo cargar el cronograma.");
     } finally {
@@ -49,6 +55,29 @@ export function GanttTab({
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  const grupos = useMemo(() => {
+    const ordenadas = [...fases].sort((a, b) => a.orden - b.orden);
+    const conocidas = new Set(ordenadas.map((fase) => fase.id));
+    const gruposFase = ordenadas
+      .map((fase) => ({
+        clave: fase.id,
+        titulo: `Fase ${fase.orden} · ${fase.nombre}`,
+        filas: actividades.filter((actividad) => actividad.faseId === fase.id),
+      }))
+      .filter((grupo) => grupo.filas.length > 0);
+    const sueltas = actividades.filter(
+      (actividad) => !actividad.faseId || !conocidas.has(actividad.faseId),
+    );
+    if (sueltas.length) {
+      gruposFase.push({
+        clave: "sin-fase",
+        titulo: ordenadas.length ? "Sin fase" : "",
+        filas: sueltas,
+      });
+    }
+    return gruposFase;
+  }, [actividades, fases]);
 
   const eliminar = async (actividad: GanttActivity) => {
     if (!window.confirm(`¿Eliminar la actividad "${actividad.name}" del cronograma?`)) return;
@@ -156,21 +185,34 @@ export function GanttTab({
                 </div>
               </div>
 
-              {actividades.map((actividad) => {
-                const izquierda = ((actividad.startMonth - 1) / 12) * 100;
-                const ancho = ((actividad.endMonth - actividad.startMonth + 1) / 12) * 100;
-                const color = actividad.isMilestone
-                  ? "#F59E0B"
-                  : actividad.status === "Completada"
-                    ? "#10B981"
-                    : actividad.status === "En curso"
-                      ? "#EA580C"
-                      : actividad.status === "Retrasada"
-                        ? "#EF4444"
-                        : "#CBD5E1";
-                const cfg = ACT_STATUS_CFG[actividad.status];
+              {grupos.map((grupo) => (
+                <div key={grupo.clave}>
+                  {grupo.titulo && (
+                    <div className="flex items-center justify-between gap-2 border-b border-orange-100 bg-orange-50/50 px-4 py-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-[#9A3412]">
+                        {grupo.titulo}
+                      </span>
+                      <span className="text-[10px] font-medium text-gray-400">
+                        {grupo.filas.length} actividad(es)
+                      </span>
+                    </div>
+                  )}
+                  {grupo.filas.map((actividad) => {
+                    const izquierda = ((actividad.startMonth - 1) / 12) * 100;
+                    const ancho = ((actividad.endMonth - actividad.startMonth + 1) / 12) * 100;
+                    const color = actividad.isMilestone
+                      ? "#F59E0B"
+                      : actividad.status === "Completada"
+                        ? "#10B981"
+                        : actividad.status === "En curso"
+                          ? "#EA580C"
+                          : actividad.status === "Retrasada"
+                            ? "#EF4444"
+                            : "#CBD5E1";
+                    const cfg = ACT_STATUS_CFG[actividad.status];
+                    const derivada = Boolean(actividad.edtActividadId);
 
-                return (
+                    return (
                   <div
                     key={actividad.id}
                     className={`flex border-b border-gray-50 transition-colors hover:bg-orange-50/5 ${actividad.isMilestone ? "bg-amber-50/20" : ""}`}
@@ -179,6 +221,15 @@ export function GanttTab({
                       <div className="flex items-center gap-1.5">
                         {actividad.isMilestone && <span className="text-amber-500">◆</span>}
                         <span className="truncate text-xs font-semibold text-gray-800">{actividad.name}</span>
+                        {derivada && (
+                          <span
+                            title="Hito generado desde el EDT: se actualiza al cambiar responsable o fecha en la actividad."
+                            className="inline-flex flex-shrink-0 items-center gap-0.5 rounded bg-amber-100 px-1 py-0.5 text-[9px] font-bold uppercase text-amber-700"
+                          >
+                            <Lock className="h-2.5 w-2.5" />
+                            EDT
+                          </span>
+                        )}
                       </div>
                       <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${cfg.bg} ${cfg.text}`}>
                         {actividad.status}
@@ -234,27 +285,40 @@ export function GanttTab({
                       </div>
                     </div>
                     <div className="flex w-20 flex-shrink-0 items-center gap-0.5 border-l border-gray-100 px-2 py-3">
-                      <button
-                        type="button"
-                        onClick={() => setEditor({ actividad })}
-                        title="Editar actividad"
-                        className="rounded p-1 text-gray-300 transition-colors hover:bg-orange-50 hover:text-orange-600"
-                      >
-                        <Edit2 className="h-3 w-3" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void eliminar(actividad)}
-                        disabled={ocupado === actividad.id}
-                        title="Eliminar actividad"
-                        className="rounded p-1 text-gray-300 transition-colors hover:bg-red-50 hover:text-red-500 disabled:cursor-wait disabled:opacity-40"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
+                      {derivada ? (
+                        <span
+                          title="Hito del EDT: se edita al cambiar el responsable o la fecha en la pestaña EDT."
+                          className="rounded p-1 text-amber-400"
+                        >
+                          <Lock className="h-3 w-3" />
+                        </span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setEditor({ actividad })}
+                            title="Editar actividad"
+                            className="rounded p-1 text-gray-300 transition-colors hover:bg-orange-50 hover:text-orange-600"
+                          >
+                            <Edit2 className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void eliminar(actividad)}
+                            disabled={ocupado === actividad.id}
+                            title="Eliminar actividad"
+                            className="rounded p-1 text-gray-300 transition-colors hover:bg-red-50 hover:text-red-500 disabled:cursor-wait disabled:opacity-40"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
-                );
-              })}
+                    );
+                  })}
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -281,6 +345,7 @@ export function GanttTab({
           proyectoId={proyectoId}
           actividad={editor.actividad}
           usuarios={usuarios}
+          fases={fases}
           onCerrar={() => setEditor(null)}
           onGuardada={() => void guardada()}
         />
@@ -293,16 +358,19 @@ function EditorActividad({
   proyectoId,
   actividad,
   usuarios,
+  fases,
   onCerrar,
   onGuardada,
 }: {
   proyectoId: string;
   actividad: GanttActivity | null;
   usuarios: UsuarioAsignable[];
+  fases: EdtFaseApi[];
   onCerrar: () => void;
   onGuardada: () => void;
 }) {
   const [nombre, setNombre] = useState(actividad?.name ?? "");
+  const [faseId, setFaseId] = useState(actividad?.faseId ?? "");
   const [responsable, setResponsable] = useState(actividad?.responsible ?? "");
   const [mesInicio, setMesInicio] = useState(actividad?.startMonth ?? 1);
   const [mesFin, setMesFin] = useState(actividad?.endMonth ?? 1);
@@ -331,6 +399,7 @@ function EditorActividad({
       avance,
       estado,
       hito,
+      faseId: faseId || null,
     };
 
     try {
@@ -403,6 +472,29 @@ function EditorActividad({
               ))}
             </select>
           </div>
+
+          {fases.length > 0 && (
+            <div>
+              <label htmlFor="gantt-fase" className="text-xs font-semibold text-slate-700">
+                Fase del EDT
+              </label>
+              <select
+                id="gantt-fase"
+                value={faseId}
+                onChange={(e) => setFaseId(e.target.value)}
+                className="mt-1.5 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none transition focus:border-[#F39200] focus:ring-4 focus:ring-[#F39200]/15"
+              >
+                <option value="">Sin fase</option>
+                {[...fases]
+                  .sort((a, b) => a.orden - b.orden)
+                  .map((fase) => (
+                    <option key={fase.id} value={fase.id}>
+                      Fase {fase.orden} · {fase.nombre}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>

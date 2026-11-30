@@ -163,6 +163,10 @@ export interface GanttActivity {
   progress: number;
   status: "Pendiente" | "En curso" | "Completada" | "Retrasada";
   isMilestone?: boolean;
+  faseId?: string | null;
+  faseNombre?: string | null;
+  faseOrden?: number | null;
+  edtActividadId?: string | null;
 }
 
 export type PrioridadTablero = "Alta" | "Media" | "Baja";
