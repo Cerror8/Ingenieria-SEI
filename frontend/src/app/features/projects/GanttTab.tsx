@@ -59,12 +59,31 @@ export function GanttTab({
   const grupos = useMemo(() => {
     const ordenadas = [...fases].sort((a, b) => a.orden - b.orden);
     const conocidas = new Set(ordenadas.map((fase) => fase.id));
+    // Resumen de fase: tramo completo (primer inicio–último fin) y avance ponderado por meses.
+    const resumir = (filas: GanttActivity[]) => {
+      const inicio = Math.min(...filas.map((fila) => fila.startMonth));
+      const fin = Math.max(...filas.map((fila) => fila.endMonth));
+      const meses = filas.reduce((total, fila) => total + (fila.endMonth - fila.startMonth + 1), 0);
+      const avance = meses
+        ? Math.round(
+            filas.reduce(
+              (total, fila) => total + fila.progress * (fila.endMonth - fila.startMonth + 1),
+              0,
+            ) / meses,
+          )
+        : 0;
+      return { inicio, fin, avance };
+    };
     const gruposFase = ordenadas
-      .map((fase) => ({
-        clave: fase.id,
-        titulo: `Fase ${fase.orden} · ${fase.nombre}`,
-        filas: actividades.filter((actividad) => actividad.faseId === fase.id),
-      }))
+      .map((fase) => {
+        const filas = actividades.filter((actividad) => actividad.faseId === fase.id);
+        return {
+          clave: fase.id,
+          titulo: `Fase ${fase.orden} · ${fase.nombre}`,
+          filas,
+          resumen: filas.length ? resumir(filas) : null,
+        };
+      })
       .filter((grupo) => grupo.filas.length > 0);
     const sueltas = actividades.filter(
       (actividad) => !actividad.faseId || !conocidas.has(actividad.faseId),
@@ -74,6 +93,7 @@ export function GanttTab({
         clave: "sin-fase",
         titulo: ordenadas.length ? "Sin fase" : "",
         filas: sueltas,
+        resumen: null,
       });
     }
     return gruposFase;
@@ -187,20 +207,70 @@ export function GanttTab({
 
               {grupos.map((grupo) => (
                 <div key={grupo.clave}>
-                  {grupo.titulo && (
-                    <div className="flex items-center justify-between gap-2 border-b border-orange-100 bg-orange-50/50 px-4 py-2">
-                      <span className="text-[10px] font-bold uppercase tracking-wide text-[#9A3412]">
-                        {grupo.titulo}
-                      </span>
-                      <span className="text-[10px] font-medium text-gray-400">
-                        {grupo.filas.length} actividad(es)
-                      </span>
+                  {grupo.resumen ? (
+                    <div className="flex border-b border-orange-100 bg-orange-50/40">
+                      <div className="w-52 flex-shrink-0 border-r border-orange-100 px-4 py-2.5">
+                        <span className="block truncate text-[11px] font-bold uppercase tracking-wide text-[#9A3412]">
+                          {grupo.titulo}
+                        </span>
+                        <span className="mt-0.5 block text-[10px] font-medium text-gray-400">
+                          {grupo.filas.length} actividad(es)
+                        </span>
+                      </div>
+                      <div className="hidden w-28 flex-shrink-0 border-r border-orange-100 sm:block" />
+                      <div className="flex w-16 flex-shrink-0 items-center border-r border-orange-100 px-2 text-xs font-semibold text-[#9A3412]">
+                        {GANTT_MONTHS[grupo.resumen.inicio - 1]}
+                      </div>
+                      <div className="flex w-16 flex-shrink-0 items-center border-r border-orange-100 px-2 text-xs font-semibold text-[#9A3412]">
+                        {GANTT_MONTHS[grupo.resumen.fin - 1]}
+                      </div>
+                      <div className="flex w-12 flex-shrink-0 items-center border-r border-orange-100 px-2 text-xs text-gray-500">
+                        {grupo.resumen.fin - grupo.resumen.inicio + 1}m
+                      </div>
+                      <div className="flex w-12 flex-shrink-0 items-center border-r border-orange-100 px-2 text-xs font-bold text-gray-700">
+                        {grupo.resumen.avance}%
+                      </div>
+                      <div className="relative flex flex-1 items-center py-2.5">
+                        <div className="absolute inset-x-0 inset-y-0 flex items-center px-1">
+                          <GuiasMes />
+                          <div
+                            className="absolute flex h-5 items-center overflow-hidden rounded-full"
+                            style={{
+                              left: `${((grupo.resumen.inicio - 1) / 12) * 100}%`,
+                              width: `${((grupo.resumen.fin - grupo.resumen.inicio + 1) / 12) * 100}%`,
+                              backgroundColor: "#47556922",
+                              border: "1.5px solid #475569",
+                            }}
+                          >
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${grupo.resumen.avance}%`,
+                                backgroundColor: "#475569",
+                              }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                      <div className="w-20 flex-shrink-0 border-l border-orange-100" />
                     </div>
+                  ) : (
+                    grupo.titulo && (
+                      <div className="flex items-center justify-between gap-2 border-b border-orange-100 bg-orange-50/50 px-4 py-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wide text-[#9A3412]">
+                          {grupo.titulo}
+                        </span>
+                        <span className="text-[10px] font-medium text-gray-400">
+                          {grupo.filas.length} actividad(es)
+                        </span>
+                      </div>
+                    )
                   )}
                   {grupo.filas.map((actividad) => {
                     const izquierda = ((actividad.startMonth - 1) / 12) * 100;
                     const ancho = ((actividad.endMonth - actividad.startMonth + 1) / 12) * 100;
-                    const color = actividad.isMilestone
+                    const derivada = Boolean(actividad.edtActividadId);
+                    const color = actividad.isMilestone && !derivada
                       ? "#F59E0B"
                       : actividad.status === "Completada"
                         ? "#10B981"
@@ -210,7 +280,6 @@ export function GanttTab({
                             ? "#EF4444"
                             : "#CBD5E1";
                     const cfg = ACT_STATUS_CFG[actividad.status];
-                    const derivada = Boolean(actividad.edtActividadId);
 
                     return (
                   <div
@@ -218,7 +287,9 @@ export function GanttTab({
                     className={`flex border-b border-gray-50 transition-colors hover:bg-orange-50/5 ${actividad.isMilestone ? "bg-amber-50/20" : ""}`}
                   >
                     <div className="w-52 flex-shrink-0 border-r border-gray-100 px-4 py-3">
-                      <div className="flex items-center gap-1.5">
+                      <div
+                        className={`flex items-center gap-1.5 ${grupo.resumen ? "pl-5" : ""}`}
+                      >
                         {actividad.isMilestone && <span className="text-amber-500">◆</span>}
                         <span className="truncate text-xs font-semibold text-gray-800">{actividad.name}</span>
                         {derivada && (
@@ -252,14 +323,8 @@ export function GanttTab({
                     </div>
                     <div className="relative flex flex-1 items-center py-3">
                       <div className="absolute inset-x-0 inset-y-0 flex items-center px-1">
-                        {Array.from({ length: 11 }, (_, indice) => (
-                          <div
-                            key={indice}
-                            className="absolute h-full border-r border-gray-100"
-                            style={{ left: `${((indice + 1) / 12) * 100}%` }}
-                          />
-                        ))}
-                        {actividad.isMilestone ? (
+                        <GuiasMes />
+                        {actividad.isMilestone && !derivada ? (
                           <div
                             className="absolute flex items-center justify-center"
                             style={{ left: `${izquierda}%`, transform: "translateX(-50%)" }}
@@ -267,20 +332,30 @@ export function GanttTab({
                             <span className="text-lg text-amber-500">◆</span>
                           </div>
                         ) : (
-                          <div
-                            className="absolute flex h-4 items-center overflow-hidden rounded-full"
-                            style={{
-                              left: `${izquierda}%`,
-                              width: `${ancho}%`,
-                              backgroundColor: `${color}30`,
-                              border: `1.5px solid ${color}`,
-                            }}
-                          >
+                          <>
                             <div
-                              className="h-full rounded-full"
-                              style={{ width: `${actividad.progress}%`, backgroundColor: color }}
-                            />
-                          </div>
+                              className="absolute flex h-4 items-center overflow-hidden rounded-full"
+                              style={{
+                                left: `${izquierda}%`,
+                                width: `${ancho}%`,
+                                backgroundColor: `${color}30`,
+                                border: `1.5px solid ${color}`,
+                              }}
+                            >
+                              <div
+                                className="h-full rounded-full"
+                                style={{ width: `${actividad.progress}%`, backgroundColor: color }}
+                              />
+                            </div>
+                            {actividad.isMilestone && (
+                              <div
+                                className="absolute flex items-center justify-center"
+                                style={{ left: `${izquierda + ancho}%`, transform: "translateX(-50%)" }}
+                              >
+                                <span className="text-lg text-amber-500">◆</span>
+                              </div>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
@@ -326,6 +401,7 @@ export function GanttTab({
 
       <div className="flex flex-wrap items-center gap-4 text-xs text-gray-500">
         {[
+          ["#475569", "Fase (resumen)"],
           ["#10B981", "Completada"],
           ["#EA580C", "En curso"],
           ["#CBD5E1", "Pendiente"],
@@ -350,6 +426,20 @@ export function GanttTab({
         />
       )}
     </div>
+  );
+}
+
+function GuiasMes() {
+  return (
+    <>
+      {Array.from({ length: 11 }, (_, indice) => (
+        <div
+          key={indice}
+          className="absolute h-full border-r border-gray-100"
+          style={{ left: `${((indice + 1) / 12) * 100}%` }}
+        />
+      ))}
+    </>
   );
 }
 

@@ -575,6 +575,8 @@
 .dark .text-orange-600 { color: #fb923c; }
 .dark .text-indigo-700 { color: #c7d2fe; }
 .dark .text-indigo-600 { color: #a5b4fc; }
+.dark .bg-indigo-50 { background-color: rgba(99, 102, 241, 0.14); }
+.dark .border-indigo-100 { border-color: rgba(129, 140, 248, 0.28); }
 
 /* Tintes de fila translúcidos (resumen de proyecto, listas y avisos) */
 .dark .bg-orange-50\/5,
