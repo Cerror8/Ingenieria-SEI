@@ -461,6 +461,9 @@
 .dark .hover\:bg-slate-200:hover { background-color: rgba(255, 255, 255, 0.1); }
 .dark .focus\:bg-white:focus { background-color: var(--t-tarjeta); }
 
+/* La placa del logo conserva fondo blanco para que el isotipo se lea */
+.dark aside[aria-label="Menú principal"] .bg-white { background-color: #ffffff; }
+
 /* Texto */
 .dark .text-gray-900,
 .dark .text-slate-900 { color: #f3f4f6; }
