@@ -2,6 +2,7 @@ import "dotenv/config";
 import { app } from "./app.js";
 import { asegurarAdmin } from "./auth/admin.js";
 import { asegurarEsquema } from "./lib/esquema.js";
+import { rellenarHitosDeActividades } from "./lib/edtFases.js";
 
 const port = Number(process.env.PORT ?? 4000);
 
@@ -11,6 +12,15 @@ asegurarEsquema()
     app.listen(port, () => {
       console.log(`API RAP-16 escuchando en http://localhost:${port}/api`);
     });
+    // Backfill del puente Gantt↔EDT para proyectos previos: idempotente y fuera
+    // del arranque del servidor, para no bloquear ni tumbar la API si falla.
+    rellenarHitosDeActividades()
+      .then((hitos) => {
+        if (hitos > 0) {
+          console.log(`Backfill del Gantt: ${hitos} hitos sincronizados desde actividades EDT.`);
+        }
+      })
+      .catch((err) => console.error("No se pudo ejecutar el backfill del Gantt:", err));
   })
   .catch((err) => {
     console.error("No se pudo inicializar la base de datos. ¿Está Docker arriba?", err);

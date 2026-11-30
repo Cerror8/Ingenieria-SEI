@@ -345,7 +345,6 @@ export function GanttTab({
           proyectoId={proyectoId}
           actividad={editor.actividad}
           usuarios={usuarios}
-          fases={fases}
           onCerrar={() => setEditor(null)}
           onGuardada={() => void guardada()}
         />
@@ -358,19 +357,16 @@ function EditorActividad({
   proyectoId,
   actividad,
   usuarios,
-  fases,
   onCerrar,
   onGuardada,
 }: {
   proyectoId: string;
   actividad: GanttActivity | null;
   usuarios: UsuarioAsignable[];
-  fases: EdtFaseApi[];
   onCerrar: () => void;
   onGuardada: () => void;
 }) {
   const [nombre, setNombre] = useState(actividad?.name ?? "");
-  const [faseId, setFaseId] = useState(actividad?.faseId ?? "");
   const [responsable, setResponsable] = useState(actividad?.responsible ?? "");
   const [mesInicio, setMesInicio] = useState(actividad?.startMonth ?? 1);
   const [mesFin, setMesFin] = useState(actividad?.endMonth ?? 1);
@@ -399,7 +395,6 @@ function EditorActividad({
       avance,
       estado,
       hito,
-      faseId: faseId || null,
     };
 
     try {
@@ -472,29 +467,6 @@ function EditorActividad({
               ))}
             </select>
           </div>
-
-          {fases.length > 0 && (
-            <div>
-              <label htmlFor="gantt-fase" className="text-xs font-semibold text-slate-700">
-                Fase del EDT
-              </label>
-              <select
-                id="gantt-fase"
-                value={faseId}
-                onChange={(e) => setFaseId(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none transition focus:border-[#F39200] focus:ring-4 focus:ring-[#F39200]/15"
-              >
-                <option value="">Sin fase</option>
-                {[...fases]
-                  .sort((a, b) => a.orden - b.orden)
-                  .map((fase) => (
-                    <option key={fase.id} value={fase.id}>
-                      Fase {fase.orden} · {fase.nombre}
-                    </option>
-                  ))}
-              </select>
-            </div>
-          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>

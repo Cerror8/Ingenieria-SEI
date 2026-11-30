@@ -646,8 +646,9 @@ const AVANCE_GANTT: Record<string, number> = {
   "No realizado": 0,
 };
 
-// El hito del Gantt se deriva de la actividad EDT sólo cuando tiene responsable
-// y fecha; mientras falte cualquiera de los dos, el hito se retira.
+// El hito del Gantt se deriva de la actividad EDT sólo cuando está asignada
+// (usuario, nombre libre o contacto externo) y tiene fecha; mientras falte
+// cualquiera de las dos, el hito se retira.
 export async function sincronizarHitoDeActividad(db: Consulta, actividadId: string): Promise<void> {
   const { rows } = await db.query<{
     proyectoId: string;
@@ -655,20 +656,27 @@ export async function sincronizarHitoDeActividad(db: Consulta, actividadId: stri
     nombre: string;
     responsable: string | null;
     responsableId: string | null;
+    contactoExternoId: string | null;
+    contactoNombre: string | null;
     fecha: string | null;
     estado: string;
   }>(
     `SELECT a.proyecto_id AS "proyectoId", a.fase_id AS "faseId", a.actividad AS nombre,
             a.responsable, a.responsable_id AS "responsableId",
+            a.contacto_externo_id AS "contactoExternoId", c.nombre AS "contactoNombre",
             a.fecha_cumplimiento AS fecha, a.estado
        FROM edt_actividades a
+       LEFT JOIN contactos_externos c ON c.id = a.contacto_externo_id
       WHERE a.id = $1`,
     [actividadId],
   );
   const actividad = rows[0];
   if (!actividad) return;
 
-  const asignado = Boolean(actividad.responsableId) || Boolean(actividad.responsable?.trim());
+  const asignado =
+    Boolean(actividad.responsableId) ||
+    Boolean(actividad.responsable?.trim()) ||
+    Boolean(actividad.contactoExternoId);
   if (!asignado || !actividad.fecha) {
     await db.query("DELETE FROM actividades WHERE edt_actividad_id = $1", [actividadId]);
     return;
@@ -689,7 +697,7 @@ export async function sincronizarHitoDeActividad(db: Consulta, actividadId: stri
                    fase_id = EXCLUDED.fase_id`,
     [
       actividad.nombre || "Sin nombre",
-      actividad.responsable?.trim() || "Sin asignar",
+      actividad.responsable?.trim() || actividad.contactoNombre || "Sin asignar",
       mes,
       AVANCE_GANTT[actividad.estado] ?? 0,
       ESTADO_GANTT[actividad.estado] ?? "Pendiente",
@@ -698,6 +706,39 @@ export async function sincronizarHitoDeActividad(db: Consulta, actividadId: stri
       actividadId,
     ],
   );
+}
+
+// Rellena de una vez los hitos de las actividades EDT ya asignadas con fecha
+// (proyectos anteriores al puente Gantt↔EDT). Es idempotente: el upsert por
+// edt_actividad_id refresca las filas existentes sin duplicarlas.
+export async function rellenarHitosDeActividades(db: Consulta = pool): Promise<number> {
+  const { rows } = await db.query<{ nombre: string }>(
+    `INSERT INTO actividades
+       (id, nombre, responsable, mes_inicio, mes_fin, avance, estado, hito, proyecto_id,
+        fase_id, edt_actividad_id)
+     SELECT 'HITO-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)),
+            COALESCE(NULLIF(a.actividad, ''), 'Sin nombre'),
+            COALESCE(NULLIF(btrim(a.responsable), ''), c.nombre, 'Sin asignar'),
+            EXTRACT(MONTH FROM a.fecha_cumplimiento)::int,
+            EXTRACT(MONTH FROM a.fecha_cumplimiento)::int,
+            CASE a.estado WHEN 'Completado' THEN 100 WHEN 'En ejecución' THEN 50 ELSE 0 END,
+            CASE a.estado WHEN 'Completado' THEN 'Completada'
+                          WHEN 'En ejecución' THEN 'En curso' ELSE 'Pendiente' END,
+            true, a.proyecto_id, a.fase_id, a.id
+       FROM edt_actividades a
+       LEFT JOIN contactos_externos c ON c.id = a.contacto_externo_id
+      WHERE a.fecha_cumplimiento IS NOT NULL
+        AND (a.responsable_id IS NOT NULL
+             OR NULLIF(btrim(a.responsable), '') IS NOT NULL
+             OR a.contacto_externo_id IS NOT NULL)
+     ON CONFLICT (edt_actividad_id) WHERE edt_actividad_id IS NOT NULL
+     DO UPDATE SET nombre = EXCLUDED.nombre, responsable = EXCLUDED.responsable,
+                   mes_inicio = EXCLUDED.mes_inicio, mes_fin = EXCLUDED.mes_fin,
+                   avance = EXCLUDED.avance, estado = EXCLUDED.estado,
+                   fase_id = EXCLUDED.fase_id
+     RETURNING nombre`,
+  );
+  return rows.length;
 }
 
 async function fasesDeProyecto(db: Consulta, proyectoId: string): Promise<FaseEdt[]> {
