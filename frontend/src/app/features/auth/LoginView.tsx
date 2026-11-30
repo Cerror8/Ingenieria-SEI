@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck } from "lucide-react";
 import logoSei from "../../../assets/brand/logo-sei.png";
 import { api, ApiError } from "../../api/client";
-import { useAuth } from "../../auth/AuthProvider";
+import { AVISO_SESION_INACTIVA, useAuth } from "../../auth/AuthProvider";
 
 const MENSAJES_ERROR: Record<string, string> = {
   google_no_configurado:
@@ -57,6 +57,14 @@ export function LoginView() {
   const [codigo, setCodigo] = useState("");
   const [errorLocal, setErrorLocal] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [avisoInactividad, setAvisoInactividad] = useState(false);
+
+  useEffect(() => {
+    if (sessionStorage.getItem(AVISO_SESION_INACTIVA)) {
+      sessionStorage.removeItem(AVISO_SESION_INACTIVA);
+      setAvisoInactividad(true);
+    }
+  }, []);
 
   const errorQuery = params.get("error");
   const mensajeError =
@@ -235,6 +243,15 @@ export function LoginView() {
               <p className="mt-1.5 text-sm text-[#706F6F]">
                 Ingresa con tus credenciales para continuar.
               </p>
+
+              {avisoInactividad && (
+                <p
+                  role="status"
+                  className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800"
+                >
+                  Tu sesión se cerró tras 10 minutos de inactividad. Ingresa de nuevo.
+                </p>
+              )}
 
               <form className="mt-8 space-y-4" onSubmit={onSubmit}>
                 <div className="space-y-1.5">

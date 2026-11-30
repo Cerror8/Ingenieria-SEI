@@ -28,6 +28,10 @@ type ContextoAuth = {
 
 const AuthContext = createContext<ContextoAuth | null>(null);
 
+const MINUTOS_INACTIVIDAD = 10;
+const MS_INACTIVIDAD = MINUTOS_INACTIVIDAD * 60 * 1000;
+export const AVISO_SESION_INACTIVA = "sei_aviso_sesion_inactiva";
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [usuario, setUsuario] = useState<Usuario | null>(null);
   const [cargando, setCargando] = useState(true);
@@ -70,6 +74,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await api.cerrarSesion().catch(() => undefined);
     setUsuario(null);
   }, []);
+
+  // Cierra la sesión tras 10 minutos sin interacción real del usuario.
+  useEffect(() => {
+    if (!usuario) return;
+
+    let temporizador: number | undefined;
+    let ultimaActividad = Date.now();
+    let cerrando = false;
+
+    const cerrarPorInactividad = () => {
+      if (cerrando) return;
+      cerrando = true;
+      sessionStorage.setItem(AVISO_SESION_INACTIVA, "1");
+      void cerrarSesion();
+    };
+
+    const programar = () => {
+      window.clearTimeout(temporizador);
+      const restante = MS_INACTIVIDAD - (Date.now() - ultimaActividad);
+      if (restante <= 0) {
+        cerrarPorInactividad();
+        return;
+      }
+      temporizador = window.setTimeout(cerrarPorInactividad, restante);
+    };
+
+    const registrarActividad = () => {
+      ultimaActividad = Date.now();
+      programar();
+    };
+
+    const alCambiarVisibilidad = () => {
+      if (document.visibilityState === "visible") programar();
+    };
+
+    const eventos = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
+    eventos.forEach((evento) =>
+      window.addEventListener(evento, registrarActividad, { passive: true }),
+    );
+    document.addEventListener("visibilitychange", alCambiarVisibilidad);
+    programar();
+
+    return () => {
+      window.clearTimeout(temporizador);
+      eventos.forEach((evento) => window.removeEventListener(evento, registrarActividad));
+      document.removeEventListener("visibilitychange", alCambiarVisibilidad);
+    };
+  }, [usuario, cerrarSesion]);
 
   const actualizarPerfil = useCallback(
     async (datos: {

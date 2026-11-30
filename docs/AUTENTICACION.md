@@ -140,7 +140,8 @@ Si con `ALLOWED_DOMAIN` vacío una cuenta personal sigue sin poder entrar, revis
 - Contraseñas con bcrypt (12 rondas); nunca se guardan en texto plano.
 - Sesión con token de 32 bytes aleatorios; en base de datos solo vive su hash SHA-256.
 - Cookie `httpOnly`, `sameSite=lax`, `path=/` y `secure` cuando `NODE_ENV=production`.
-- Expiración de sesión configurable y limpieza al cerrar sesión.
+- Expiración de sesión configurable (`SESSION_TTL_DIAS`, 7 días por defecto) y limpieza al cerrar sesión.
+- Cierre automático por inactividad a los 10 minutos (ver abajo).
 - Validación del parámetro `state` de OAuth contra una cookie de corta duración.
 - Verificación del ID token de Google con `google-auth-library` y auditoría del `client_id`.
 - Límite de intentos en el login local, en el canje 2FA y de solicitudes en el registro.
@@ -149,6 +150,16 @@ Si con `ALLOWED_DOMAIN` vacío una cuenta personal sigue sin poder entrar, revis
 - Códigos de respaldo de un solo uso: solo se almacena su hash SHA-256 y se consumen al validarse.
 - Ninguna sesión se crea antes de superar el segundo factor; el desafío vive en cookie `httpOnly` independiente.
 - Validación de cuerpo con zod y consultas parametrizadas con `pg`.
+
+## Cierre por inactividad
+
+La interfaz cierra la sesión tras **10 minutos sin interacción** del usuario. Lo implementa `AuthProvider` (`frontend/src/app/auth/AuthProvider.tsx`):
+
+- Escucha `pointerdown`, `keydown`, `wheel` y `touchstart` en la ventana; cada evento reinicia el temporizador.
+- Al vencer, llama a `POST /api/auth/logout` (destruye la fila de `sesiones` y borra la cookie `rap_sid`) y deja al usuario en `/login` con el aviso «Tu sesión se cerró tras 10 minutos de inactividad».
+- Al volver a una pestaña en segundo plano comprueba el tiempo transcurrido, porque el navegador puede frenar los temporizadores ocultos.
+
+Es una política de cliente: evita dejar la aplicación abierta con una sesión utilizable, pero el servidor sigue aceptando la cookie hasta `SESSION_TTL_DIAS`. Para exigirlo también del lado del servidor habría que guardar la última actividad por sesión y expirar de forma deslizante (ver [`ARQUITECTURA.md`](ARQUITECTURA.md#deuda-conocida-y-decisiones-abiertas)).
 
 ## Flujo de Google
 

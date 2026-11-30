@@ -11,6 +11,8 @@ Página web para Ingeniería Civil. El acceso se realiza con correo y contraseñ
 | Base de datos | PostgreSQL 16 en Docker local (puerto host **5433**); Neon/Supabase en Vercel |
 | Autenticación | Sesión opaca en cookie `httpOnly` + OAuth 2.0 con Google + 2FA TOTP opcional |
 
+La organización interna del backend (capas `modelos`/`repositorio`/`servicio`, dominio por carpeta y convenciones para nuevos endpoints) está documentada en [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md).
+
 ## Estructura
 
 ```
@@ -42,9 +44,12 @@ Página web para Ingeniería Civil. El acceso se realiza con correo y contraseñ
 │       └── styles/         Tema, Tailwind y fuentes
 ├── backend/                API REST (Express + TypeScript)
 │   ├── src/
-│   │   ├── auth/           Sesiones, Google OAuth y admin local
-│   │   ├── routes/         Endpoints de autenticación y dominio
-│   │   ├── db.ts           Pool de PostgreSQL
+│   │   ├── auth/           Sesiones, Google OAuth, admin local y dominio auth
+│   │   ├── <dominio>/      modelos.ts · repositorio.ts · servicio.ts por dominio
+│   │   ├── routes/         Endpoints: solo frontera HTTP (sin SQL)
+│   │   ├── lib/            Integraciones (correo, Blob, TOTP, archivos, Excel…)
+│   │   ├── comun/          Esquemas y utilidades compartidas
+│   │   ├── db.ts           Pool de PostgreSQL y transacciones
 │   │   └── app.ts          Composición de la API
 │   ├── uploads/            Archivos cargados (ignorado por Git)
 │   ├── scripts/            Inicialización de la base (`init-db.mjs`)
@@ -351,6 +356,7 @@ Los cuerpos JSON admiten hasta 4 MB, suficiente para guardar tablas analizadas; 
 - Las cuentas desactivadas o pendientes no pueden iniciar sesión.
 - La pantalla de login y registro usa un monograma **SEI** provisional sobre la paleta naranja/gris/blanco del sistema, a la espera de la imagen definitiva.
 - La sesión viaja en una cookie `httpOnly` `rap_sid`; solo se guarda el hash SHA-256 del token en la tabla `sesiones`.
+- **Cierre por inactividad:** tras 10 minutos sin interacción (clic, teclado, rueda o toque), la interfaz cierra la sesión, la destruye en el servidor y vuelve al login con un aviso. Detalle en [`docs/AUTENTICACION.md`](docs/AUTENTICACION.md).
 
 Detalle completo en [docs/AUTENTICACION.md](docs/AUTENTICACION.md) y [docs/BASE_DE_DATOS.md](docs/BASE_DE_DATOS.md).
 
