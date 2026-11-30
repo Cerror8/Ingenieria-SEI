@@ -185,7 +185,7 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
               <Crumb items={[{ label: "Área proyectos", onClick: onBack }, { label: project.id }, { label: "Detalle" }]} />
             </div>
             <div
-              className="flex flex-shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-sm"
+              className="flex flex-shrink-0 items-center justify-center"
               title="Sebastián Escandón · Ingeniero Civil"
             >
               <img

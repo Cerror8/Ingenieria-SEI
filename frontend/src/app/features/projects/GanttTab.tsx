@@ -8,6 +8,18 @@ type EstadoActividad = GanttActivity["status"];
 
 const ESTADOS: EstadoActividad[] = ["Pendiente", "En curso", "Completada", "Retrasada"];
 
+// Semana del mes (1–4) según el calendario: días 1–7 → 1, 8–14 → 2, 15–21 → 3, 22–31 → 4.
+const semanaDeFecha = (fecha: string) => {
+  const [anio, mes, dia] = fecha.slice(0, 10).split("-").map(Number);
+  if (!anio || !mes || !dia) return null;
+  return { mes, semana: Math.min(4, Math.ceil(dia / 7)) };
+};
+
+const formatearFecha = (fecha: string) => {
+  const [anio, mes, dia] = fecha.slice(0, 10).split("-");
+  return `${dia}/${mes}/${anio}`;
+};
+
 export function GanttTab({
   proyectoId,
   anio,
@@ -296,6 +308,15 @@ export function GanttTab({
                     const izquierda = posicion(actividad.startMonth);
                     const ancho = ((actividad.endMonth - actividad.startMonth + 1) / span) * 100;
                     const derivada = Boolean(actividad.edtActividadId);
+                    const fechaHito =
+                      derivada && actividad.fechaCumplimiento
+                        ? semanaDeFecha(actividad.fechaCumplimiento)
+                        : null;
+                    // Ubica el hito en la semana de su mes según el calendario visible.
+                    const posHito =
+                      fechaHito && fechaHito.mes >= desde && fechaHito.mes < desde + span
+                        ? posicion(fechaHito.mes) + ((fechaHito.semana - 0.5) / 4) * (100 / span)
+                        : null;
                     const color = actividad.isMilestone && !derivada
                       ? "#F59E0B"
                       : actividad.status === "Completada"
@@ -328,6 +349,12 @@ export function GanttTab({
                           </span>
                         )}
                       </div>
+                      {derivada && actividad.fechaCumplimiento && (
+                        <span className="mt-1 block text-[10px] font-medium text-amber-600">
+                          Fecha: {formatearFecha(actividad.fechaCumplimiento)}
+                          {fechaHito ? ` · Semana ${fechaHito.semana}` : ""}
+                        </span>
+                      )}
                       <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${cfg.bg} ${cfg.text}`}>
                         {actividad.status}
                       </span>
@@ -350,7 +377,15 @@ export function GanttTab({
                     <div className="relative flex flex-1 items-center py-3">
                       <div className="absolute inset-x-0 inset-y-0 flex items-center px-1">
                         <GuiasMes span={span} />
-                        {actividad.isMilestone && !derivada ? (
+                        {posHito !== null ? (
+                          <div
+                            className="absolute flex items-center justify-center"
+                            style={{ left: `${posHito}%`, transform: "translateX(-50%)" }}
+                            title={`Hito del EDT · ${formatearFecha(actividad.fechaCumplimiento ?? "")}`}
+                          >
+                            <span className="text-lg text-amber-500">◆</span>
+                          </div>
+                        ) : actividad.isMilestone && !derivada ? (
                           <div
                             className="absolute flex items-center justify-center"
                             style={{ left: `${izquierda}%`, transform: "translateX(-50%)" }}

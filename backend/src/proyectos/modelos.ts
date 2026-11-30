@@ -33,6 +33,7 @@ export const CAMPOS_ACTIVIDAD = `
   a.id, a.nombre, a.responsable, a.mes_inicio AS "mesInicio", a.mes_fin AS "mesFin",
   a.avance, a.estado, a.hito, a.proyecto_id AS "proyectoId",
   a.fase_id AS "faseId", a.edt_actividad_id AS "edtActividadId",
+  ea.fecha_cumplimiento AS "fechaCumplimiento",
   f.nombre AS "faseNombre", f.orden AS "faseOrden"
 `;
 

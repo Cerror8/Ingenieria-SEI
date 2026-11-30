@@ -167,6 +167,7 @@ export interface GanttActivity {
   faseNombre?: string | null;
   faseOrden?: number | null;
   edtActividadId?: string | null;
+  fechaCumplimiento?: string | null;
 }
 
 export type PrioridadTablero = "Alta" | "Media" | "Baja";

@@ -131,13 +131,11 @@ export function LoginView() {
         <div className="pointer-events-none absolute bottom-4 right-4 h-4 w-4 border-b border-r border-white/15" />
 
         <div className="relative">
-          <div className="inline-flex rounded-sm border border-white/15 bg-[#FFFFFF] px-5 py-4 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.65)]">
-            <img
-              src={logoSei}
-              alt="Sebastián Escandón · Ingeniero Civil"
-              className="h-24 w-auto"
-            />
-          </div>
+          <img
+            src={logoSei}
+            alt="Sebastián Escandón · Ingeniero Civil"
+            className="h-24 w-auto"
+          />
 
           <p className="sei-label mt-9 text-[#FDBA74]">Ingeniería civil · Pasto, Nariño</p>
           <h1 className="mt-2 text-4xl font-bold leading-[1.05] tracking-[-0.02em] text-white">

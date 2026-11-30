@@ -71,6 +71,7 @@ export type ActividadFila = {
   proyectoId: string;
   faseId: string | null;
   edtActividadId: string | null;
+  fechaCumplimiento: string | null;
   faseNombre: string | null;
   faseOrden: number | null;
 };
@@ -127,6 +128,7 @@ export class ProyectosRepositorio {
         `SELECT ${CAMPOS_ACTIVIDAD}
            FROM actividades a
            LEFT JOIN edt_fases f ON f.id = a.fase_id
+           LEFT JOIN edt_actividades ea ON ea.id = a.edt_actividad_id
           WHERE a.proyecto_id = $1
           ORDER BY a.fase_id NULLS LAST, f.orden, a.mes_inicio, a.id`,
         [id],
@@ -347,6 +349,7 @@ export class ProyectosRepositorio {
       `SELECT ${CAMPOS_ACTIVIDAD}
          FROM actividades a
          LEFT JOIN edt_fases f ON f.id = a.fase_id
+         LEFT JOIN edt_actividades ea ON ea.id = a.edt_actividad_id
         WHERE a.id = $1 AND a.proyecto_id = $2`,
       [id, proyectoId],
     );

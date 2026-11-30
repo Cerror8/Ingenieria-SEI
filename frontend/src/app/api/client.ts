@@ -360,6 +360,7 @@ export type ActividadApi = {
   proyectoId: string;
   faseId: string | null;
   edtActividadId: string | null;
+  fechaCumplimiento: string | null;
   faseNombre: string | null;
   faseOrden: number | null;
 };
@@ -747,6 +748,7 @@ export const mapActividad = (a: ActividadApi): GanttActivity => ({
   faseNombre: a.faseNombre,
   faseOrden: a.faseOrden,
   edtActividadId: a.edtActividadId,
+  fechaCumplimiento: a.fechaCumplimiento,
 });
 
 export const api = {

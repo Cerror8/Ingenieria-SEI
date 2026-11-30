@@ -73,7 +73,7 @@ export function Sidebar({
           }`}
         >
           <div className={`flex items-center gap-3 ${collapsed ? "lg:justify-center" : ""}`}>
-            <div className="flex h-10 w-14 flex-shrink-0 items-center justify-center overflow-hidden rounded-sm border border-white/15 bg-white px-1">
+            <div className="flex h-10 w-14 flex-shrink-0 items-center justify-center overflow-hidden">
               <img src={logoSei} alt="Ingeniería SEI" className="h-8 w-auto max-w-full" />
             </div>
             <div className={collapsed ? "lg:hidden" : ""}>
