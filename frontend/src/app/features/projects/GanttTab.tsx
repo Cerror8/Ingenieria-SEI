@@ -99,6 +99,18 @@ export function GanttTab({
     return gruposFase;
   }, [actividades, fases]);
 
+  // Ventana visible: arranca dos meses antes de la primera actividad y se extiende hasta el último fin.
+  const { desde, meses } = useMemo(() => {
+    if (!actividades.length) return { desde: 1, meses: GANTT_MONTHS };
+    const inicioMinimo = Math.min(...actividades.map((actividad) => actividad.startMonth));
+    const finMaximo = Math.max(...actividades.map((actividad) => actividad.endMonth));
+    const desdeVentana = Math.max(1, inicioMinimo - 2);
+    const hastaVentana = Math.min(12, Math.max(finMaximo, desdeVentana + 2));
+    return { desde: desdeVentana, meses: GANTT_MONTHS.slice(desdeVentana - 1, hastaVentana) };
+  }, [actividades]);
+  const span = meses.length;
+  const posicion = (mes: number) => ((mes - desde) / span) * 100;
+
   const eliminar = async (actividad: GanttActivity) => {
     if (!window.confirm(`¿Eliminar la actividad "${actividad.name}" del cronograma?`)) return;
     setError(null);
@@ -173,7 +185,7 @@ export function GanttTab({
       ) : (
         <div className="overflow-hidden rounded-lg border border-slate-200/80">
           <div className="overflow-x-auto">
-            <div style={{ minWidth: 960 }}>
+            <div style={{ minWidth: Math.max(820, 624 + span * 40) }}>
               <div className="flex border-b border-gray-100 bg-gray-50/70">
                 <div className="w-52 flex-shrink-0 border-r border-gray-100 px-4 py-2.5 sei-label text-slate-500">
                   Actividad
@@ -193,10 +205,24 @@ export function GanttTab({
                 <div className="w-12 flex-shrink-0 border-r border-gray-100 px-2 py-2.5 sei-label text-slate-500">
                   Av.
                 </div>
-                <div className="grid flex-1 grid-cols-12">
-                  {GANTT_MONTHS.map((mes) => (
-                    <div key={mes} className="border-r border-gray-100 px-1 py-2.5 text-center text-[10px] font-bold text-gray-400 last:border-r-0">
-                      {mes}
+                <div
+                  className="grid flex-1"
+                  style={{ gridTemplateColumns: `repeat(${span}, minmax(0, 1fr))` }}
+                >
+                  {meses.map((mes) => (
+                    <div key={mes} className="border-r border-gray-100 py-1.5 last:border-r-0">
+                      <div className="text-center text-[10px] font-bold text-gray-400">{mes}</div>
+                      <div className="mt-1 grid grid-cols-4 gap-px px-1">
+                        {[1, 2, 3, 4].map((semana) => (
+                          <div
+                            key={semana}
+                            title={`${mes} · Semana ${semana}`}
+                            className="rounded-sm border border-gray-200 py-0.5 text-center text-[8px] font-medium leading-3 text-gray-400"
+                          >
+                            {semana}
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -232,12 +258,12 @@ export function GanttTab({
                       </div>
                       <div className="relative flex flex-1 items-center py-2.5">
                         <div className="absolute inset-x-0 inset-y-0 flex items-center px-1">
-                          <GuiasMes />
+                          <GuiasMes span={span} />
                           <div
                             className="absolute flex h-5 items-center overflow-hidden rounded-full"
                             style={{
-                              left: `${((grupo.resumen.inicio - 1) / 12) * 100}%`,
-                              width: `${((grupo.resumen.fin - grupo.resumen.inicio + 1) / 12) * 100}%`,
+                              left: `${posicion(grupo.resumen.inicio)}%`,
+                              width: `${((grupo.resumen.fin - grupo.resumen.inicio + 1) / span) * 100}%`,
                               backgroundColor: "#47556922",
                               border: "1.5px solid #475569",
                             }}
@@ -267,8 +293,8 @@ export function GanttTab({
                     )
                   )}
                   {grupo.filas.map((actividad) => {
-                    const izquierda = ((actividad.startMonth - 1) / 12) * 100;
-                    const ancho = ((actividad.endMonth - actividad.startMonth + 1) / 12) * 100;
+                    const izquierda = posicion(actividad.startMonth);
+                    const ancho = ((actividad.endMonth - actividad.startMonth + 1) / span) * 100;
                     const derivada = Boolean(actividad.edtActividadId);
                     const color = actividad.isMilestone && !derivada
                       ? "#F59E0B"
@@ -323,7 +349,7 @@ export function GanttTab({
                     </div>
                     <div className="relative flex flex-1 items-center py-3">
                       <div className="absolute inset-x-0 inset-y-0 flex items-center px-1">
-                        <GuiasMes />
+                        <GuiasMes span={span} />
                         {actividad.isMilestone && !derivada ? (
                           <div
                             className="absolute flex items-center justify-center"
@@ -429,16 +455,20 @@ export function GanttTab({
   );
 }
 
-function GuiasMes() {
+function GuiasMes({ span }: { span: number }) {
+  const semanas = span * 4;
   return (
     <>
-      {Array.from({ length: 11 }, (_, indice) => (
-        <div
-          key={indice}
-          className="absolute h-full border-r border-gray-100"
-          style={{ left: `${((indice + 1) / 12) * 100}%` }}
-        />
-      ))}
+      {Array.from({ length: Math.max(0, semanas - 1) }, (_, indice) => {
+        const finDeMes = (indice + 1) % 4 === 0;
+        return (
+          <div
+            key={indice}
+            className={`absolute h-full border-r ${finDeMes ? "border-gray-200" : "border-gray-100"}`}
+            style={{ left: `${((indice + 1) / semanas) * 100}%` }}
+          />
+        );
+      })}
     </>
   );
 }

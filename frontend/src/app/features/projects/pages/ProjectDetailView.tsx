@@ -24,6 +24,7 @@ import { ACT_STATUS_CFG, GANTT_MONTHS, PROJ_TABS } from "../../../constants";
 import { fmt } from "../../../lib/format";
 import { chartColor, ejeChart, estiloTooltipCompacto, gridChart } from "../../../lib/chartColors";
 import { StatusBadge, Bar2, Crumb } from "../../../components/shared";
+import logoSei from "../../../../assets/brand/logo-sei.png";
 
 export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, onEdit, onShowToast }: {
   projectId: string; initialTab?: string; onBack: () => void; onEdit: () => void;
@@ -179,7 +180,21 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
           <ArrowLeft className="w-4 h-4" />
         </button>
         <div className="flex-1 min-w-0">
-          <Crumb items={[{ label: "Área proyectos", onClick: onBack }, { label: project.id }, { label: "Detalle" }]} />
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <Crumb items={[{ label: "Área proyectos", onClick: onBack }, { label: project.id }, { label: "Detalle" }]} />
+            </div>
+            <div
+              className="flex flex-shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-sm"
+              title="Sebastián Escandón · Ingeniero Civil"
+            >
+              <img
+                src={logoSei}
+                alt="Sebastián Escandón — Ingeniero Civil"
+                className="h-8 w-auto sm:h-9"
+              />
+            </div>
+          </div>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-2">
             <div>
               <div className="flex items-center gap-3 flex-wrap">

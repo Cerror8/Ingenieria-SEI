@@ -647,8 +647,10 @@ const AVANCE_GANTT: Record<string, number> = {
 };
 
 // El hito del Gantt se deriva de la actividad EDT sólo cuando está asignada
-// (usuario, nombre libre o contacto externo) y tiene fecha; mientras falte
-// cualquiera de las dos, el hito se retira.
+// (usuario, nombre libre o contacto externo). Con fecha, el hito se ubica en
+// el mes de la fecha; sin fecha, en el mes de la asignación (se conserva en
+// ediciones posteriores y salta al mes de la fecha cuando se define). Sin
+// asignación, el hito se retira.
 export async function sincronizarHitoDeActividad(db: Consulta, actividadId: string): Promise<void> {
   const { rows } = await db.query<{
     proyectoId: string;
@@ -677,28 +679,31 @@ export async function sincronizarHitoDeActividad(db: Consulta, actividadId: stri
     Boolean(actividad.responsableId) ||
     Boolean(actividad.responsable?.trim()) ||
     Boolean(actividad.contactoExternoId);
-  if (!asignado || !actividad.fecha) {
+  if (!asignado) {
     await db.query("DELETE FROM actividades WHERE edt_actividad_id = $1", [actividadId]);
     return;
   }
 
   // El Gantt numera meses dentro del año del proyecto.
-  const mes = Number(actividad.fecha.slice(5, 7));
+  const mesFecha = actividad.fecha ? Number(actividad.fecha.slice(5, 7)) : null;
   await db.query(
     `INSERT INTO actividades
        (id, nombre, responsable, mes_inicio, mes_fin, avance, estado, hito, proyecto_id,
         fase_id, edt_actividad_id)
      VALUES ('HITO-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)),
-             $1, $2, $3, $3, $4, $5, true, $6, $7, $8)
+             $1, $2, COALESCE($3, EXTRACT(MONTH FROM now())::int),
+             COALESCE($3, EXTRACT(MONTH FROM now())::int),
+             $4, $5, true, $6, $7, $8)
      ON CONFLICT (edt_actividad_id) WHERE edt_actividad_id IS NOT NULL
      DO UPDATE SET nombre = EXCLUDED.nombre, responsable = EXCLUDED.responsable,
-                   mes_inicio = EXCLUDED.mes_inicio, mes_fin = EXCLUDED.mes_fin,
+                   mes_inicio = COALESCE($3, actividades.mes_inicio),
+                   mes_fin = COALESCE($3, actividades.mes_fin),
                    avance = EXCLUDED.avance, estado = EXCLUDED.estado,
                    fase_id = EXCLUDED.fase_id`,
     [
       actividad.nombre || "Sin nombre",
       actividad.responsable?.trim() || actividad.contactoNombre || "Sin asignar",
-      mes,
+      mesFecha,
       AVANCE_GANTT[actividad.estado] ?? 0,
       ESTADO_GANTT[actividad.estado] ?? "Pendiente",
       actividad.proyectoId,
@@ -708,11 +713,12 @@ export async function sincronizarHitoDeActividad(db: Consulta, actividadId: stri
   );
 }
 
-// Rellena de una vez los hitos de las actividades EDT ya asignadas con fecha
-// (proyectos anteriores al puente Gantt↔EDT). Es idempotente: el upsert por
-// edt_actividad_id refresca las filas existentes sin duplicarlas.
+// Rellena de una vez los hitos de las actividades EDT ya asignadas, con o sin
+// fecha (proyectos anteriores al puente Gantt↔EDT). Es idempotente: el upsert
+// por edt_actividad_id refresca las filas existentes sin duplicarlas y, cuando
+// la actividad aún no tiene fecha, conserva el mes que ya tenía el hito.
 export async function rellenarHitosDeActividades(db: Consulta = pool): Promise<number> {
-  const { rows } = await db.query<{ nombre: string }>(
+  const { rows: conFecha } = await db.query<{ nombre: string }>(
     `INSERT INTO actividades
        (id, nombre, responsable, mes_inicio, mes_fin, avance, estado, hito, proyecto_id,
         fase_id, edt_actividad_id)
@@ -738,7 +744,34 @@ export async function rellenarHitosDeActividades(db: Consulta = pool): Promise<n
                    fase_id = EXCLUDED.fase_id
      RETURNING nombre`,
   );
-  return rows.length;
+
+  // Sin fecha: el hito nace en el mes del arranque y, si ya existía, conserva su mes.
+  const { rows: sinFecha } = await db.query<{ nombre: string }>(
+    `INSERT INTO actividades
+       (id, nombre, responsable, mes_inicio, mes_fin, avance, estado, hito, proyecto_id,
+        fase_id, edt_actividad_id)
+     SELECT 'HITO-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)),
+            COALESCE(NULLIF(a.actividad, ''), 'Sin nombre'),
+            COALESCE(NULLIF(btrim(a.responsable), ''), c.nombre, 'Sin asignar'),
+            EXTRACT(MONTH FROM now())::int,
+            EXTRACT(MONTH FROM now())::int,
+            CASE a.estado WHEN 'Completado' THEN 100 WHEN 'En ejecución' THEN 50 ELSE 0 END,
+            CASE a.estado WHEN 'Completado' THEN 'Completada'
+                          WHEN 'En ejecución' THEN 'En curso' ELSE 'Pendiente' END,
+            true, a.proyecto_id, a.fase_id, a.id
+       FROM edt_actividades a
+       LEFT JOIN contactos_externos c ON c.id = a.contacto_externo_id
+      WHERE a.fecha_cumplimiento IS NULL
+        AND (a.responsable_id IS NOT NULL
+             OR NULLIF(btrim(a.responsable), '') IS NOT NULL
+             OR a.contacto_externo_id IS NOT NULL)
+     ON CONFLICT (edt_actividad_id) WHERE edt_actividad_id IS NOT NULL
+     DO UPDATE SET nombre = EXCLUDED.nombre, responsable = EXCLUDED.responsable,
+                   avance = EXCLUDED.avance, estado = EXCLUDED.estado,
+                   fase_id = EXCLUDED.fase_id
+     RETURNING nombre`,
+  );
+  return conFecha.length + sinFecha.length;
 }
 
 async function fasesDeProyecto(db: Consulta, proyectoId: string): Promise<FaseEdt[]> {
