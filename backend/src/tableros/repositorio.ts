@@ -1,4 +1,5 @@
 import { pool, type Db } from "../db.js";
+import { aprobarDocumentosDeTarea, registrarDocumentosDeAdjuntos } from "../lib/adjuntosEdt.js";
 import { bloqueoParaCompletar, sincronizarEdtDesdeTareas } from "../lib/avance.js";
 import {
   CAMPOS_TABLERO,
@@ -298,6 +299,14 @@ export class TablerosRepositorio {
 
   async bloqueoEdt(actividadId: string): Promise<string | null> {
     return bloqueoParaCompletar(this.db, actividadId);
+  }
+
+  async sincronizarDocumentosAdjuntos(tareaId: string): Promise<void> {
+    await registrarDocumentosDeAdjuntos(this.db, tareaId);
+  }
+
+  async aprobarDocumentosDeTarea(tareaId: string): Promise<void> {
+    await aprobarDocumentosDeTarea(this.db, tareaId);
   }
 
   async actualizarResponsableEdt(

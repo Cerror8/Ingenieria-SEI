@@ -359,6 +359,12 @@ export function asegurarEsquema(): Promise<void> {
       await pool.query(
         "CREATE INDEX IF NOT EXISTS ix_documentos_edt ON documentos (edt_actividad_id)",
       );
+      await pool.query(
+        "ALTER TABLE documentos ADD COLUMN IF NOT EXISTS adjunto_tarea_id UUID REFERENCES adjuntos_tarea(id) ON DELETE CASCADE",
+      );
+      await pool.query(
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_documentos_adjunto ON documentos (adjunto_tarea_id)",
+      );
 
       await pool.query(
         "ALTER TABLE tableros ADD COLUMN IF NOT EXISTS proyecto_id TEXT REFERENCES proyectos(id) ON DELETE CASCADE",

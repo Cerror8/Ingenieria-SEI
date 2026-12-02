@@ -22,7 +22,7 @@ import type {
   UsuarioAsignable,
 } from "../../types";
 
-const ACEPTADOS = ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.txt";
+const ACEPTADOS = ".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.png,.jpg,.jpeg,.gif,.webp,.bmp,.heic,.txt,.rtf,.odt,.ods,.odp,.zip,.rar,.7z,.eml,.msg";
 
 const ESTADO_TAREA: Record<TareaTablero["columna"], { label: string; badge: string }> = {
   "por-hacer": { label: "Por hacer", badge: "bg-slate-100 text-slate-600 border-slate-200" },

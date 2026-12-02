@@ -3,6 +3,7 @@ import { app } from "./app.js";
 import { asegurarAdmin } from "./auth/admin.js";
 import { asegurarEsquema } from "./lib/esquema.js";
 import { rellenarHitosDeActividades } from "./lib/edtFases.js";
+import { registrarDocumentosDeAdjuntosDeTodo } from "./lib/adjuntosEdt.js";
 
 const port = Number(process.env.PORT ?? 4000);
 
@@ -21,6 +22,15 @@ asegurarEsquema()
         }
       })
       .catch((err) => console.error("No se pudo ejecutar el backfill del Gantt:", err));
+    // Las evidencias subidas como adjuntos antes de este vínculo también cuentan
+    // como documentos de su actividad: idempotente, fuera del arranque.
+    registrarDocumentosDeAdjuntosDeTodo()
+      .then((documentos) => {
+        if (documentos > 0) {
+          console.log(`Backfill del EDT: ${documentos} adjuntos registrados como documentos.`);
+        }
+      })
+      .catch((err) => console.error("No se pudo registrar los adjuntos como documentos:", err));
   })
   .catch((err) => {
     console.error("No se pudo inicializar la base de datos. ¿Está Docker arriba?", err);

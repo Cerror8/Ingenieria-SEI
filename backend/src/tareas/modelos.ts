@@ -1,8 +1,10 @@
 import { z } from "zod";
 
 export const EXTENSIONES_ADJUNTOS = new Set([
-  ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
-  ".png", ".jpg", ".jpeg", ".txt",
+  ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".ppt", ".pptx",
+  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".heic",
+  ".txt", ".rtf", ".odt", ".ods", ".odp",
+  ".zip", ".rar", ".7z", ".eml", ".msg",
 ]);
 
 export const comentarioSchema = z.object({

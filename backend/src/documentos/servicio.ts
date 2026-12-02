@@ -210,6 +210,7 @@ export class DocumentosServicio {
         usuario: this.usuario,
         archivoNombre,
         claveNueva,
+        reemplazaArchivo: Boolean(claveNueva),
         mime,
         tamano,
         tieneFechaDocumento: datos.fechaDocumento !== undefined,
@@ -221,7 +222,11 @@ export class DocumentosServicio {
       };
       const actualizado = await this.repo.actualizar(fila);
 
-      if (claveNueva && actual.ruta) await eliminarArchivo(actual.ruta, CARPETA);
+      // Un documento espejo comparte el archivo con su adjunto: reemplazarlo no
+      // debe eliminar el archivo que sigue usando la tarea.
+      if (claveNueva && actual.ruta && !actual.adjuntoTareaId) {
+        await eliminarArchivo(actual.ruta, CARPETA);
+      }
       claveNueva = null;
       confirmado = true;
 

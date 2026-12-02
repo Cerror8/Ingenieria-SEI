@@ -46,6 +46,7 @@ export type FilaDocumentoActualizado = {
   usuario: string;
   archivoNombre: string | null;
   claveNueva: string | null;
+  reemplazaArchivo: boolean;
   mime: string | null;
   tamano: number | null;
   tieneFechaDocumento: boolean;
@@ -172,7 +173,8 @@ export class DocumentosRepositorio {
 
   async obtener(id: string): Promise<DocumentoActual | null> {
     const { rows } = await this.db.query<DocumentoActual>(
-      `SELECT id, proyecto_id AS "proyectoId", version, nombre, archivo_ruta AS ruta
+      `SELECT id, proyecto_id AS "proyectoId", version, nombre, archivo_ruta AS ruta,
+              adjunto_tarea_id AS "adjuntoTareaId"
          FROM documentos WHERE id = $1`,
       [id],
     );
@@ -194,7 +196,8 @@ export class DocumentosRepositorio {
               archivo_tamano = COALESCE($12, archivo_tamano),
               fecha_documento = CASE WHEN $14 THEN $15::date ELSE fecha_documento END,
               numero_documento = CASE WHEN $16 THEN $17::text ELSE numero_documento END,
-              edt_actividad_id = CASE WHEN $18 THEN $19::uuid ELSE edt_actividad_id END
+              edt_actividad_id = CASE WHEN $18 THEN $19::uuid ELSE edt_actividad_id END,
+              adjunto_tarea_id = CASE WHEN $20 THEN NULL ELSE adjunto_tarea_id END
         WHERE id = $1 AND proyecto_id = $13
         RETURNING ${CAMPOS_DOCUMENTO}`,
       [
@@ -217,6 +220,7 @@ export class DocumentosRepositorio {
         fila.numeroDocumento,
         fila.tieneEdtActividad,
         fila.edtActividadId,
+        fila.reemplazaArchivo,
       ],
     );
     return rows[0];

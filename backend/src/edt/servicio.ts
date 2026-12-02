@@ -3,11 +3,14 @@ import { HttpError } from "../http.js";
 import { guardarBuffer } from "../lib/almacen.js";
 import { carpetaSubidas } from "../lib/carpetas.js";
 import {
+  avisarAsignacionEdt,
+  avisarCompletadaEdt,
   construirCorreoActividad,
   direccionRespuestaActividad,
   enviarCorreo,
 } from "../lib/correo.js";
 import { imapConfigurado, sincronizarCorreosEntrantes } from "../lib/correoEntrante.js";
+import { registrarDocumentosDeAdjuntosDeProyecto } from "../lib/adjuntosEdt.js";
 import {
   TIPOS_CONTRATO,
   etiquetaFase,
@@ -34,6 +37,7 @@ const CARPETA = carpetaSubidas();
 export class EdtServicio {
   constructor(
     private readonly usuario: string,
+    private readonly actorEmail = "",
     private readonly repo: EdtRepositorio = new EdtRepositorio(),
   ) {}
 
@@ -172,6 +176,20 @@ export class EdtServicio {
       nuevo: `${datos.nombre || "Sin nombre"} · ${fase.nombre}`,
     });
 
+    if (responsable.id || responsable.nombre || contacto) {
+      avisarAsignacionEdt({
+        responsableId: responsable.id,
+        responsable: responsable.nombre,
+        actor: this.usuario,
+        actorEmail: this.actorEmail,
+        actividad: actividad.nombre || "Sin nombre",
+        proyecto: proyecto.nombre,
+        fase: fase.nombre,
+        prioridad: actividad.prioridad,
+        fecha: actividad.fechaCumplimiento,
+      });
+    }
+
     return { actividad, fase };
   }
 
@@ -264,6 +282,41 @@ export class EdtServicio {
       previo: `${actual.nombre || "Sin nombre"} · ${actual.estado}`,
       nuevo: `${actualizada.nombre || "Sin nombre"} · ${actualizada.estado}`,
     });
+
+    const cambioAsignacion =
+      actualizada.responsableId !== actual.responsableId ||
+      actualizada.contactoExternoId !== actual.contactoExternoId ||
+      (actualizada.responsable?.trim() ?? "") !== (actual.responsable?.trim() ?? "");
+    const asignada = Boolean(
+      actualizada.responsableId ||
+        actualizada.responsable?.trim() ||
+        actualizada.contactoExternoId,
+    );
+    if (cambiaResponsable && cambioAsignacion && asignada) {
+      avisarAsignacionEdt({
+        responsableId: actualizada.responsableId,
+        responsable: actualizada.responsable,
+        actor: this.usuario,
+        actorEmail: this.actorEmail,
+        actividad: actualizada.nombre || "Sin nombre",
+        proyecto: proyecto.nombre,
+        fase: fase.nombre,
+        prioridad: actualizada.prioridad,
+        fecha: actualizada.fechaCumplimiento,
+      });
+    }
+
+    if (actual.estado !== "Completado" && actualizada.estado === "Completado") {
+      avisarCompletadaEdt({
+        responsableId: actualizada.responsableId,
+        responsable: actualizada.responsable,
+        actor: this.usuario,
+        actorEmail: this.actorEmail,
+        actividad: actualizada.nombre || "Sin nombre",
+        proyecto: proyecto.nombre,
+        fase: fase.nombre,
+      });
+    }
 
     return { actividad: actualizada };
   }
@@ -395,9 +448,23 @@ export class EdtServicio {
     return { ok: true, asunto, enviadoEn, documentoId };
   }
 
-  async sincronizarCorreos() {
+  async sincronizarCorreos(proyectoId?: string | null) {
+    const adjuntos = proyectoId
+      ? await registrarDocumentosDeAdjuntosDeProyecto(proyectoId)
+      : 0;
+
     if (!imapConfigurado()) {
-      throw new HttpError(503, "La recepción de correo (IMAP) no está configurada.");
+      if (!proyectoId) {
+        throw new HttpError(503, "La recepción de correo (IMAP) no está configurada.");
+      }
+      return {
+        revisados: 0,
+        registrados: 0,
+        documentos: 0,
+        ignorados: 0,
+        adjuntos,
+        correo: false,
+      };
     }
 
     const resultado = await sincronizarCorreosEntrantes();
@@ -406,9 +473,9 @@ export class EdtServicio {
       accion: "Actualización",
       entidad: "Correo entrante",
       registro: "IMAP",
-      nuevo: `${resultado.registrados} correo(s) · ${resultado.documentos} documento(s)`,
+      nuevo: `${resultado.registrados} correo(s) · ${resultado.documentos} documento(s) · ${adjuntos} adjunto(s) integrados`,
     });
-    return resultado;
+    return { ...resultado, adjuntos, correo: true };
   }
 
   private async responderEdt(proyecto: ProyectoEdt) {

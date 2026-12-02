@@ -22,6 +22,7 @@ import { PresupuestoTab } from "../PresupuestoTab";
 import { InformesView } from "../../informes/InformesView";
 import { ACT_STATUS_CFG, GANTT_MONTHS, PROJ_TABS } from "../../../constants";
 import { fmt } from "../../../lib/format";
+import { nombreCarpeta } from "../../../lib/carpetas";
 import { chartColor, ejeChart, estiloTooltipCompacto, gridChart } from "../../../lib/chartColors";
 import { StatusBadge, Bar2, Crumb } from "../../../components/shared";
 import logoSei from "../../../../assets/brand/logo-sei.png";
@@ -620,7 +621,9 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                             <span className="text-sm font-semibold text-gray-800">{doc.name}</span>
                           </div>
                           {doc.folder && (
-                            <p className="mt-0.5 pl-[22px] text-[10px] text-gray-400">{doc.folder}</p>
+                            <p className="mt-0.5 pl-[22px] text-[10px] text-gray-400" title={doc.folder}>
+                              {nombreCarpeta(doc.folder)}
+                            </p>
                           )}
                           {doc.edtActividadId && (
                             <button

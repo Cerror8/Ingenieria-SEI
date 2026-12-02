@@ -153,6 +153,7 @@ export class TablerosServicio {
     if (cambiaEdt) {
       await this.repo.sincronizarEdt(actual.edtActividadId);
       await this.repo.sincronizarEdt(edtActividadId);
+      await this.repo.sincronizarDocumentosAdjuntos(tareaId);
     }
     if (cambiaResponsable && edtActividadId) {
       await this.repo.actualizarResponsableEdt(edtActividadId, asignado.id, asignado.nombre);
@@ -272,6 +273,7 @@ export class TablerosServicio {
     }
 
     await this.repo.aprobarTarea(tableroId, tareaId);
+    await this.repo.aprobarDocumentosDeTarea(tareaId);
     await this.repo.sincronizarEdt(actual.edtActividadId);
 
     await registrarAuditoria({

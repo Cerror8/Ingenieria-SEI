@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle2, Circle, FileText, FolderOpen, ListChecks, RefreshCw, Upload, X } from "lucide-react";
 import { api, ApiError, type DocumentoApi, type EdtActividadApi, type EdtApi } from "../../api/client";
 import { fechaCorta } from "../../lib/urgencia";
+import { nombreCarpeta } from "../../lib/carpetas";
 import { SubirDocumentoModal } from "../documentos/SubirDocumentoModal";
 
 type Props = {
@@ -320,7 +321,9 @@ export function ChecklistDocumentalModal({ abierto, proyectoId, onCerrar, onActu
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-gray-400">
                           <span className="rounded bg-gray-100 px-1.5 py-0.5 font-semibold text-gray-500">{actividad.tipo}</span>
                           {actividad.carpeta && (
-                            <span className="inline-flex items-center gap-0.5"><FolderOpen className="h-2.5 w-2.5" /> {actividad.carpeta}</span>
+                            <span className="inline-flex items-center gap-0.5" title={actividad.carpeta}>
+                              <FolderOpen className="h-2.5 w-2.5" /> {nombreCarpeta(actividad.carpeta)}
+                            </span>
                           )}
                           {noAplica ? (
                             <span className="font-semibold text-gray-500">No aplica a este proyecto · no cuenta en el avance</span>

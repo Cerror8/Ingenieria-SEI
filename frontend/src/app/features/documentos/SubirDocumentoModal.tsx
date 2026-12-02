@@ -2,10 +2,11 @@ import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Upload, X } from "lucide-react";
 import { api, ApiError, type ProyectoApi } from "../../api/client";
+import { nombreCarpeta } from "../../lib/carpetas";
 
 const TIPOS = ["Actas", "Informes", "Antecedentes", "Evidencias", "Documentación técnica", "Comunicaciones", "Otros"];
 const ESTADOS = ["En revisión", "Aprobado", "Borrador", "Rechazado"] as const;
-const ACEPTADOS = ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.txt";
+const ACEPTADOS = ".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.png,.jpg,.jpeg,.gif,.webp,.bmp,.heic,.txt,.rtf,.odt,.ods,.odp,.zip,.rar,.7z,.eml,.msg";
 
 export function SubirDocumentoModal({
   abierto,
@@ -207,7 +208,7 @@ export function SubirDocumentoModal({
               >
                 <option value="">Raíz del proyecto</option>
                 {carpetas.map((ruta) => (
-                  <option key={ruta} value={ruta}>{ruta}</option>
+                  <option key={ruta} value={ruta}>{nombreCarpeta(ruta)}</option>
                 ))}
               </select>
             </div>

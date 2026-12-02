@@ -24,6 +24,7 @@ import {
 import { CargandoModule, ErrorModule } from "../../components/DataState";
 import { SectionHero } from "../../components/SectionHero";
 import { SegmentedTabs } from "../../components/SegmentedTabs";
+import { nombreCarpeta } from "../../lib/carpetas";
 import type { Document } from "../../types";
 import { SubirDocumentoModal } from "./SubirDocumentoModal";
 import { ActualizarDocumentoModal } from "./ActualizarDocumentoModal";
@@ -97,6 +98,7 @@ export function DocumentosView() {
   const [error, setError] = useState<string | null>(null);
   const [mostrarSubida, setMostrarSubida] = useState(false);
   const [docEditando, setDocEditando] = useState<Document | null>(null);
+  const [vistaGeneral, setVistaGeneral] = useState(false);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -217,12 +219,27 @@ export function DocumentosView() {
         title="Documentos"
         subtitle="Actas, informes, antecedentes y evidencias de cada proyecto, con versiones y trazabilidad."
         actions={
-          <button
-            onClick={() => setMostrarSubida(true)}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#F39200] px-4 py-2 text-sm font-bold text-[#1B1B1B] shadow-sm transition-colors hover:bg-[#FFAA2B]"
-          >
-            <Upload className="h-4 w-4" />Cargar documento
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setVistaGeneral((valor) => !valor)}
+              aria-pressed={vistaGeneral}
+              className={`inline-flex items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
+                vistaGeneral
+                  ? "border-[#C2410C] bg-orange-50 text-[#C2410C]"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <FolderKanban className="h-4 w-4" />
+              {vistaGeneral ? "Ver documentos" : "Vista general"}
+            </button>
+            <button
+              onClick={() => setMostrarSubida(true)}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#F39200] px-4 py-2 text-sm font-bold text-[#1B1B1B] shadow-sm transition-colors hover:bg-[#FFAA2B]"
+            >
+              <Upload className="h-4 w-4" />Cargar documento
+            </button>
+          </div>
         }
         kpis={[
           { label: "Documentos", value: resumen.total, icon: FileText },
@@ -282,7 +299,7 @@ export function DocumentosView() {
               <option value="">Todas las carpetas</option>
               {carpetas.map((carpeta) => (
                 <option key={carpeta.ruta} value={carpeta.ruta}>
-                  {carpeta.ruta} ({carpeta.total})
+                  {nombreCarpeta(carpeta.ruta)} ({carpeta.total})
                 </option>
               ))}
               {sinCarpeta > 0 && <option value={SIN_CARPETA}>Sin carpeta ({sinCarpeta})</option>}
@@ -303,7 +320,7 @@ export function DocumentosView() {
           />
         </div>
 
-        {proyectoActivo && (
+        {proyectoActivo && !vistaGeneral && (
           <div className="mt-3 border-t border-gray-100 pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">
@@ -340,7 +357,7 @@ export function DocumentosView() {
                   </li>
                   {carpetas.map((carpeta) => {
                     const nivel = carpeta.ruta.split("/").length - 1;
-                    const nombre = carpeta.ruta.split("/").pop();
+                    const nombre = nombreCarpeta(carpeta.ruta);
                     const activa = carpetaFiltro === carpeta.ruta;
                     return (
                       <li key={carpeta.ruta}>
@@ -407,7 +424,19 @@ export function DocumentosView() {
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {vistaGeneral ? (
+        <VistaGeneralDocumentos
+          proyectos={proyectos}
+          estructuras={estructuras}
+          documentos={filtered}
+          proyectoFiltro={proyectoFiltro}
+          onVerCarpeta={(id, ruta) => {
+            setProyectoFiltro(id);
+            setCarpetaFiltro(ruta);
+            setVistaGeneral(false);
+          }}
+        />
+      ) : filtered.length === 0 ? (
         <div className="sei-fade-up rounded-lg border border-dashed border-slate-300 bg-white px-4 py-14 text-center">
           <FolderOpen className="mx-auto h-8 w-8 text-gray-300" />
           <p className="mt-3 text-sm font-semibold text-gray-600">No hay documentos con estos filtros.</p>
@@ -476,7 +505,7 @@ export function DocumentosView() {
                     <dt className="sei-label text-slate-400">Carpeta</dt>
                     <dd className={`inline-flex max-w-full items-center gap-1 truncate ${doc.folder ? "text-orange-700/80" : "text-amber-700"}`} title={doc.folder ?? "Sin carpeta"}>
                       <FolderOpen className="h-3 w-3 shrink-0" />
-                      <span className="truncate">{doc.folder ?? "Sin carpeta"}</span>
+                      <span className="truncate">{doc.folder ? nombreCarpeta(doc.folder) : "Sin carpeta"}</span>
                     </dd>
                   </div>
                   <div>
@@ -541,6 +570,206 @@ export function DocumentosView() {
         onCerrar={() => setDocEditando(null)}
         onActualizado={() => void cargar()}
       />
+    </div>
+  );
+}
+
+function VistaGeneralDocumentos({
+  proyectos,
+  estructuras,
+  documentos,
+  proyectoFiltro,
+  onVerCarpeta,
+}: {
+  proyectos: ProyectoApi[];
+  estructuras: Record<string, EstructuraApi>;
+  documentos: Document[];
+  proyectoFiltro: string;
+  onVerCarpeta: (proyectoId: string, ruta: string) => void;
+}) {
+  const grupos = useMemo(() => {
+    const visibles = proyectoFiltro
+      ? proyectos.filter((proyecto) => proyecto.id === proyectoFiltro)
+      : proyectos.filter((proyecto) => documentos.some((doc) => doc.projectId === proyecto.id));
+
+    return visibles.map((proyecto) => {
+      const docs = documentos.filter((doc) => doc.projectId === proyecto.id);
+      const plantilla = proyecto.estructura
+        ? estructuras[proyecto.estructura]?.carpetas ?? []
+        : [];
+      const porRuta = new Map<string, Document[]>();
+      const sinCarpeta: Document[] = [];
+      for (const doc of docs) {
+        if (!doc.folder) {
+          sinCarpeta.push(doc);
+          continue;
+        }
+        const lista = porRuta.get(doc.folder) ?? [];
+        lista.push(doc);
+        porRuta.set(doc.folder, lista);
+      }
+      const rutas = [
+        ...plantilla,
+        ...[...porRuta.keys()]
+          .filter((ruta) => !plantilla.includes(ruta))
+          .sort((a, b) => a.localeCompare(b)),
+      ];
+      return {
+        proyecto,
+        total: docs.length,
+        edt: docs.filter((doc) => doc.edtActividadId).length,
+        conPlantilla: Boolean(proyecto.estructura && estructuras[proyecto.estructura]),
+        carpetas: rutas.map((ruta) => ({ ruta, documentos: porRuta.get(ruta) ?? [] })),
+        sinCarpeta,
+      };
+    });
+  }, [proyectos, estructuras, documentos, proyectoFiltro]);
+
+  if (!grupos.length) {
+    return (
+      <div className="sei-fade-up rounded-lg border border-dashed border-slate-300 bg-white px-4 py-14 text-center">
+        <FolderKanban className="mx-auto h-8 w-8 text-gray-300" />
+        <p className="mt-3 text-sm font-semibold text-gray-600">
+          Selecciona un proyecto para ver sus carpetas.
+        </p>
+        <p className="mt-1 text-xs text-gray-500">
+          Cada carpeta muestra una pestaña con los documentos cargados en ella.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="sei-fade-up space-y-4">
+      {grupos.map(({ proyecto, total, edt, conPlantilla, carpetas, sinCarpeta }) => (
+        <section
+          key={proyecto.id}
+          className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
+        >
+          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-4 py-3">
+            <div className="min-w-0">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-wide text-orange-700">
+                {proyecto.id}
+              </p>
+              <h3 className="truncate text-sm font-bold text-slate-800" title={proyecto.nombre}>
+                {proyecto.nombre}
+              </h3>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {!conPlantilla && (
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                  Sin plantilla
+                </span>
+              )}
+              <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-500">
+                {total} documento{total === 1 ? "" : "s"}
+              </span>
+              {edt > 0 && (
+                <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700">
+                  {edt} del EDT
+                </span>
+              )}
+            </div>
+          </header>
+
+          {carpetas.length === 0 && sinCarpeta.length === 0 ? (
+            <p className="px-4 py-6 text-center text-xs text-slate-400">
+              Este proyecto no tiene carpetas ni documentos.
+            </p>
+          ) : (
+            <div className="grid gap-2 p-3 sm:grid-cols-2 xl:grid-cols-3">
+              {carpetas.map((carpeta) => (
+                <TarjetaCarpeta
+                  key={carpeta.ruta}
+                  nombre={nombreCarpeta(carpeta.ruta)}
+                  ruta={carpeta.ruta}
+                  documentos={carpeta.documentos}
+                  onFiltrar={() => onVerCarpeta(proyecto.id, carpeta.ruta)}
+                />
+              ))}
+              {sinCarpeta.length > 0 && (
+                <TarjetaCarpeta nombre="Sin carpeta" ruta={null} documentos={sinCarpeta} />
+              )}
+            </div>
+          )}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function TarjetaCarpeta({
+  nombre,
+  ruta,
+  documentos,
+  onFiltrar,
+}: {
+  nombre: string;
+  ruta: string | null;
+  documentos: Document[];
+  onFiltrar?: () => void;
+}) {
+  const edt = documentos.filter((doc) => doc.edtActividadId).length;
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white">
+      <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2">
+        {onFiltrar ? (
+          <button
+            type="button"
+            onClick={onFiltrar}
+            title={ruta ?? undefined}
+            className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-semibold text-slate-700 transition hover:text-[#C2410C]"
+          >
+            <FolderOpen className="h-3.5 w-3.5 shrink-0 text-orange-500" />
+            <span className="truncate">{nombre}</span>
+          </button>
+        ) : (
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-semibold text-amber-700">
+            <FolderOpen className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{nombre}</span>
+          </span>
+        )}
+        <span
+          className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${
+            documentos.length
+              ? "border-orange-200 bg-orange-50 text-[#C2410C]"
+              : "border-slate-200 bg-slate-50 text-slate-400"
+          }`}
+        >
+          {documentos.length}
+        </span>
+        {edt > 0 && (
+          <span className="shrink-0 rounded-full border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[9px] font-bold uppercase text-sky-700">
+            EDT {edt}
+          </span>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-1 px-2.5 py-2">
+        {documentos.length === 0 ? (
+          <span className="text-[10px] text-slate-400">Sin documentos cargados</span>
+        ) : (
+          documentos.map((doc) => (
+            <button
+              key={doc.id}
+              type="button"
+              disabled={!doc.fileName}
+              onClick={() =>
+                window.open(api.documentoArchivoUrl(doc.id), "_blank", "noopener,noreferrer")
+              }
+              title={`${doc.name} · ${doc.type} · ${doc.status}${doc.fileName ? "" : " · sin archivo"}`}
+              className="inline-flex max-w-full items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-600 transition hover:border-orange-200 hover:bg-orange-50 hover:text-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <FileText className="h-2.5 w-2.5 shrink-0" />
+              <span className="max-w-[150px] truncate">{doc.name}</span>
+              {doc.edtActividadId && (
+                <span className="rounded bg-sky-100 px-1 text-[8px] font-bold uppercase text-sky-700">
+                  EDT
+                </span>
+              )}
+            </button>
+          ))
+        )}
+      </div>
     </div>
   );
 }

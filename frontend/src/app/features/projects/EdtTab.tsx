@@ -42,6 +42,7 @@ import {
 } from "../../api/client";
 import { useAuth } from "../../auth/AuthProvider";
 import { calcularUrgencia, fechaCorta, type Urgencia } from "../../lib/urgencia";
+import { nombreCarpeta } from "../../lib/carpetas";
 import type { UsuarioAsignable } from "../../types";
 import { SubirDocumentoModal } from "../documentos/SubirDocumentoModal";
 
@@ -294,11 +295,20 @@ export function EdtTab({
   async function sincronizarCorreos() {
     setSincronizando(true);
     try {
-      const resultado = await api.sincronizarCorreos();
+      const resultado = await api.sincronizarCorreos(proyectoId);
+      const partes: string[] = [];
+      if (resultado.adjuntos > 0) {
+        partes.push(`${resultado.adjuntos} adjunto(s) de tareas integrados al EDT`);
+      }
+      if (resultado.registrados > 0) {
+        partes.push(`${resultado.registrados} respuesta(s) con ${resultado.documentos} documento(s) de Gmail`);
+      }
       onShowToast(
-        resultado.registrados > 0
-          ? `Respuestas registradas: ${resultado.registrados} correo(s) y ${resultado.documentos} documento(s).`
-          : `Sin respuestas nuevas (${resultado.revisados} correo(s) revisado(s)).`,
+        partes.length
+          ? `Sincronizado: ${partes.join("; ")}.`
+          : resultado.correo
+            ? `Sin novedades (${resultado.revisados} correo(s) revisado(s)).`
+            : "No había adjuntos nuevos y el correo entrante no está configurado.",
       );
       await cargar();
       onChanged?.();
@@ -391,7 +401,7 @@ export function EdtTab({
               type="button"
               onClick={() => void sincronizarCorreos()}
               disabled={sincronizando}
-              title="Busca en el buzón las respuestas de las personas externas y las archiva en su actividad"
+              title="Integra al EDT los adjuntos subidos en las tareas y las respuestas de correo de personas externas"
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
             >
               <MailCheck className={`h-4 w-4 ${sincronizando ? "animate-pulse" : ""}`} />
@@ -1647,7 +1657,7 @@ function ModalActividad({
                 <option value="">Sin carpeta sugerida</option>
                 {carpetas.map((ruta) => (
                   <option key={ruta} value={ruta}>
-                    {ruta}
+                    {nombreCarpeta(ruta)}
                   </option>
                 ))}
               </select>

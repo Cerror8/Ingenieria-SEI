@@ -489,6 +489,12 @@ CREATE TABLE IF NOT EXISTS adjuntos_tarea (
 
 CREATE INDEX IF NOT EXISTS ix_adjuntos_tarea ON adjuntos_tarea (tarea_id, creado_en);
 
+-- La evidencia cargada como adjunto de una tarea vinculada al EDT también
+-- cuenta como documento de la actividad: fila espejo con el mismo archivo.
+ALTER TABLE documentos ADD COLUMN IF NOT EXISTS adjunto_tarea_id UUID
+  REFERENCES adjuntos_tarea(id) ON DELETE CASCADE;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_documentos_adjunto ON documentos (adjunto_tarea_id);
+
 -- ---------------------------------------------------------------------
 -- Calendario personal: reuniones y horario propio de cada usuario
 -- ---------------------------------------------------------------------

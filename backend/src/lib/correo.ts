@@ -281,13 +281,20 @@ async function correosDeUsuarios(ids: Array<string | null | undefined>): Promise
   return rows.map((fila) => fila.email);
 }
 
-async function correosDeAdmins(): Promise<string[]> {
-  const { rows } = await pool.query<{ email: string }>(
-    `SELECT lower(email) AS email
+export type AdminCorreo = { nombre: string; email: string };
+
+export async function adminsParaCorreo(): Promise<AdminCorreo[]> {
+  const { rows } = await pool.query<AdminCorreo>(
+    `SELECT nombre, lower(email) AS email
        FROM usuarios
-      WHERE rol = 'admin' AND activo = true`,
+      WHERE rol = 'admin' AND activo = true
+      ORDER BY nombre`,
   );
-  return rows.map((fila) => fila.email);
+  return rows;
+}
+
+async function correosDeAdmins(): Promise<string[]> {
+  return (await adminsParaCorreo()).map((admin) => admin.email);
 }
 
 function sinActor(emails: string[], actorEmail: string): string[] {
@@ -509,6 +516,149 @@ export function avisarRecordatorios(
             };
           }),
           cta: { texto: "Abrir mi tablero", url: enlaceApp() },
+        }),
+      });
+
+      if (enviado) enviados += 1;
+    }
+
+    return enviados;
+  })();
+}
+
+function describirVencimiento(dias: number): string {
+  if (dias < 0) return `Vencida hace ${Math.abs(dias)} día(s)`;
+  if (dias === 0) return "Vence hoy";
+  return `Vence en ${dias} día(s)`;
+}
+
+async function destinatariosEdt(
+  responsableId: string | null,
+  actorEmail: string,
+): Promise<string[]> {
+  const destinatarios = [
+    ...new Set([...(await correosDeUsuarios([responsableId])), ...(await correosDeAdmins())]),
+  ];
+  return sinActor(destinatarios, actorEmail);
+}
+
+export function avisarAsignacionEdt(datos: {
+  responsableId: string | null;
+  responsable: string | null;
+  actor: string;
+  actorEmail: string;
+  actividad: string;
+  proyecto: string;
+  fase: string;
+  prioridad: string;
+  fecha: string | null;
+}): void {
+  void (async () => {
+    if (!correoConfigurado()) return;
+
+    const para = await destinatariosEdt(datos.responsableId, datos.actorEmail);
+    if (!para.length) return;
+
+    await enviarCorreo({
+      para,
+      asunto: `Actividad EDT asignada: ${datos.actividad}`,
+      texto: `${datos.actor} asignó la actividad "${datos.actividad}" del proyecto ${datos.proyecto} (${datos.fase}). Responsable: ${datos.responsable ?? "Sin asignar"}. Prioridad: ${datos.prioridad}. Fecha de cumplimiento: ${formatearFecha(datos.fecha)}.`,
+      html: plantilla({
+        titulo: "Actividad EDT asignada",
+        intro: `${datos.actor} asignó una actividad del EDT en el proyecto ${datos.proyecto}.`,
+        detalles: [
+          { etiqueta: "Actividad", valor: datos.actividad },
+          { etiqueta: "Fase", valor: datos.fase },
+          { etiqueta: "Responsable", valor: datos.responsable ?? "Sin asignar" },
+          { etiqueta: "Prioridad", valor: datos.prioridad },
+          { etiqueta: "Fecha de cumplimiento", valor: formatearFecha(datos.fecha) },
+        ],
+        cta: { texto: "Abrir Ingeniería SEI", url: enlaceApp() },
+      }),
+    });
+  })().catch((e) => console.error("[correo] Aviso de asignación EDT:", mensajeError(e)));
+}
+
+export function avisarCompletadaEdt(datos: {
+  responsableId: string | null;
+  responsable: string | null;
+  actor: string;
+  actorEmail: string;
+  actividad: string;
+  proyecto: string;
+  fase: string;
+}): void {
+  void (async () => {
+    if (!correoConfigurado()) return;
+
+    const para = await destinatariosEdt(datos.responsableId, datos.actorEmail);
+    if (!para.length) return;
+
+    await enviarCorreo({
+      para,
+      asunto: `Actividad EDT completada: ${datos.actividad}`,
+      texto: `${datos.actor} marcó como completada la actividad "${datos.actividad}" del proyecto ${datos.proyecto} (${datos.fase}). Responsable: ${datos.responsable ?? "Sin asignar"}.`,
+      html: plantilla({
+        titulo: "Actividad EDT completada",
+        intro: `${datos.actor} completó una actividad del EDT en el proyecto ${datos.proyecto}.`,
+        detalles: [
+          { etiqueta: "Actividad", valor: datos.actividad },
+          { etiqueta: "Fase", valor: datos.fase },
+          { etiqueta: "Estado", valor: "Completado" },
+          { etiqueta: "Responsable", valor: datos.responsable ?? "Sin asignar" },
+        ],
+        cta: { texto: "Abrir Ingeniería SEI", url: enlaceApp() },
+      }),
+    });
+  })().catch((e) => console.error("[correo] Aviso de cumplimiento EDT:", mensajeError(e)));
+}
+
+export type RecordatorioEdt = {
+  actividad: string;
+  proyecto: string;
+  fase: string;
+  responsable: string;
+  fecha: string;
+  diasRestantes: number;
+  estado: string;
+  prioridad: string;
+};
+
+export function avisarRecordatoriosEdt(
+  grupos: Array<{ nombre: string; email: string; actividades: RecordatorioEdt[] }>,
+): Promise<number> {
+  return (async () => {
+    if (!correoConfigurado()) return 0;
+
+    let enviados = 0;
+
+    for (const grupo of grupos) {
+      const pendientes = grupo.actividades.length;
+      const tabla = grupo.actividades
+        .map(
+          (actividad) =>
+            `${actividad.actividad} — ${actividad.proyecto} · ${actividad.fase} · ${formatearFecha(actividad.fecha)} · ${describirVencimiento(actividad.diasRestantes)} · ${actividad.estado} · Prioridad ${actividad.prioridad}`,
+        )
+        .join("\n");
+
+      const enviado = await enviarCorreo({
+        para: grupo.email,
+        asunto:
+          pendientes === 1
+            ? `EDT por cumplir: ${grupo.actividades[0].actividad}`
+            : `EDT: ${pendientes} actividades por cumplir o vencidas`,
+        texto: `Hola ${grupo.nombre}, estas son las actividades del EDT próximas a vencer o vencidas:\n\n${tabla}\n\nAbre Ingeniería SEI para revisarlas.`,
+        html: plantilla({
+          titulo:
+            pendientes === 1
+              ? "Tienes una actividad del EDT por cumplir"
+              : `Tienes ${pendientes} actividades del EDT por cumplir o vencidas`,
+          intro: `Hola ${grupo.nombre}, estas son las actividades del EDT con fecha de cumplimiento en los próximos 7 días o ya vencidas.`,
+          detalles: grupo.actividades.map((actividad) => ({
+            etiqueta: describirVencimiento(actividad.diasRestantes),
+            valor: `${actividad.actividad} — ${actividad.proyecto} · ${actividad.fase} · ${formatearFecha(actividad.fecha)} · ${actividad.estado} · Prioridad ${actividad.prioridad}`,
+          })),
+          cta: { texto: "Abrir Ingeniería SEI", url: enlaceApp() },
         }),
       });
 

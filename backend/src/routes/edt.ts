@@ -55,8 +55,10 @@ const correoSchema = z.object({
 
 export const edt = Router();
 
-const servicio = (locals: { usuario?: unknown }) =>
-  new EdtServicio((locals.usuario as UsuarioSesion).nombre);
+const servicio = (locals: { usuario?: unknown }) => {
+  const usuario = locals.usuario as UsuarioSesion;
+  return new EdtServicio(usuario.nombre, usuario.email);
+};
 
 const enviados = (body: unknown): CamposEnviados =>
   new Set(Object.keys((body ?? {}) as Record<string, unknown>));
@@ -153,11 +155,13 @@ edt.post(
 
 edt.post(
   "/correos/sincronizar",
-  ah(async (_req, res) => {
+  ah(async (req, res) => {
     if ((res.locals.usuario as UsuarioSesion).rol !== "admin") {
       throw new HttpError(403, "Solo un administrador puede sincronizar el correo.");
     }
-    const resultado = await servicio(res.locals).sincronizarCorreos();
+    const proyectoId =
+      typeof req.query.proyectoId === "string" ? z.string().uuid().parse(req.query.proyectoId) : null;
+    const resultado = await servicio(res.locals).sincronizarCorreos(proyectoId);
     res.json({ ok: true, ...resultado });
   }),
 );

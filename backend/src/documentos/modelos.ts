@@ -8,8 +8,10 @@ import {
 } from "../lib/estructura.js";
 
 export const EXTENSIONES = new Set([
-  ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
-  ".png", ".jpg", ".jpeg", ".txt",
+  ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".ppt", ".pptx",
+  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".heic",
+  ".txt", ".rtf", ".odt", ".ods", ".odp",
+  ".zip", ".rar", ".7z", ".eml", ".msg",
 ]);
 
 export const TIPOS = ["Actas", "Informes", "Antecedentes", "Evidencias", "Documentación técnica", "Comunicaciones", "Otros"];
@@ -27,12 +29,26 @@ export const MIME_POR_EXTENSION: Record<string, string> = {
   ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ".xls": "application/vnd.ms-excel",
   ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".csv": "text/csv",
   ".ppt": "application/vnd.ms-powerpoint",
   ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".bmp": "image/bmp",
+  ".heic": "image/heic",
   ".txt": "text/plain",
+  ".rtf": "application/rtf",
+  ".odt": "application/vnd.oasis.opendocument.text",
+  ".ods": "application/vnd.oasis.opendocument.spreadsheet",
+  ".odp": "application/vnd.oasis.opendocument.presentation",
+  ".zip": "application/zip",
+  ".rar": "application/vnd.rar",
+  ".7z": "application/x-7z-compressed",
+  ".eml": "message/rfc822",
+  ".msg": "application/vnd.ms-outlook",
 };
 
 export const CAMPOS_DOCUMENTO = `
@@ -103,6 +119,7 @@ export type DocumentoActual = {
   version: string;
   nombre: string;
   ruta: string | null;
+  adjuntoTareaId: string | null;
 };
 
 export type ProyectoDocumental = {

@@ -1030,14 +1030,16 @@ export const api = {
       `/edt/actividades/${encodeURIComponent(id)}/correo`,
       { method: "POST", body: { mensaje } },
     ),
-  sincronizarCorreos: () =>
+  sincronizarCorreos: (proyectoId?: string) =>
     request<{
       ok: boolean;
       revisados: number;
       registrados: number;
       documentos: number;
       ignorados: number;
-    }>("/edt/correos/sincronizar", { method: "POST" }),
+      adjuntos: number;
+      correo: boolean;
+    }>(`/edt/correos/sincronizar${query({ proyectoId })}`, { method: "POST" }),
 
   contactosExternos: (buscar?: string) =>
     request<{ contactos: ContactoExternoApi[] }>(

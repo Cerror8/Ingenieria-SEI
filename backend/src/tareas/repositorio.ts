@@ -1,4 +1,5 @@
 import { pool, type Db } from "../db.js";
+import { registrarDocumentosDeAdjuntos } from "../lib/adjuntosEdt.js";
 import type {
   AdjuntoArchivo,
   AdjuntoFila,
@@ -78,10 +79,31 @@ export class TareasRepositorio {
   }
 
   async crearAdjunto(fila: AdjuntoNuevo): Promise<Omit<AdjuntoFila, "usuarioId" | "subidoPor" | "autorFoto">> {
+    // Si la tarea pertenece a una actividad EDT, el adjunto nace también como
+    // documento espejo de esa actividad en la misma sentencia (atómico).
     const { rows } = await this.db.query(
-      `INSERT INTO adjuntos_tarea (tarea_id, usuario_id, nombre, ruta, mime, tamano)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, nombre, mime, tamano, creado_en AS "creadoEn"`,
+      `WITH nuevo AS (
+         INSERT INTO adjuntos_tarea (tarea_id, usuario_id, nombre, ruta, mime, tamano)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, nombre, ruta, mime, tamano, creado_en
+       ), evidencia AS (
+         INSERT INTO documentos
+           (id, nombre, tipo, carpeta, version, fecha, usuario, estado, proyecto_id,
+            archivo_nombre, archivo_ruta, archivo_mime, archivo_tamano, fecha_documento,
+            edt_actividad_id, adjunto_tarea_id)
+         SELECT gen_random_uuid()::text, n.nombre, 'Evidencias', NULL, 'v1.0',
+                (now() AT TIME ZONE 'America/Bogota')::date,
+                COALESCE(u.nombre, 'Sistema'), 'En revisión', t.proyecto_id,
+                n.nombre,
+                CASE WHEN n.ruta LIKE 'blob:%' THEN n.ruta ELSE 'tareas/' || n.ruta END,
+                n.mime, n.tamano, (now() AT TIME ZONE 'America/Bogota')::date,
+                t.edt_actividad_id, n.id
+           FROM nuevo n
+           JOIN tareas_tablero t ON t.id = $1
+           LEFT JOIN usuarios u ON u.id = $2
+          WHERE t.edt_actividad_id IS NOT NULL AND t.proyecto_id IS NOT NULL
+       )
+       SELECT id, nombre, mime, tamano, creado_en AS "creadoEn" FROM nuevo`,
       [fila.tareaId, fila.usuarioId, fila.nombre, fila.ruta, fila.mime, fila.tamano],
     );
     return rows[0];
@@ -98,5 +120,9 @@ export class TareasRepositorio {
 
   async eliminarAdjunto(adjuntoId: string): Promise<void> {
     await this.db.query("DELETE FROM adjuntos_tarea WHERE id = $1", [adjuntoId]);
+  }
+
+  async sincronizarDocumentosAdjuntos(tareaId: string): Promise<void> {
+    await registrarDocumentosDeAdjuntos(this.db, tareaId);
   }
 }

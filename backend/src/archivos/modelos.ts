@@ -9,7 +9,9 @@ export const carpetaSchema = z.enum(CARPETAS);
 
 export const EXTENSIONES = new Set([
   ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".ppt", ".pptx",
-  ".png", ".jpg", ".jpeg", ".txt",
+  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".heic",
+  ".txt", ".rtf", ".odt", ".ods", ".odp",
+  ".zip", ".rar", ".7z", ".eml", ".msg",
 ]);
 
 export const MAXIMO_POR_CARPETA: Record<CarpetaSubida, number> = {

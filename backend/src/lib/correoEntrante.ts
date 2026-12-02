@@ -13,8 +13,10 @@ const MAX_ADJUNTOS = 10;
 const MAX_ADJUNTO = 20 * 1024 * 1024;
 
 const EXTENSIONES = new Set([
-  ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
-  ".png", ".jpg", ".jpeg", ".txt", ".csv", ".zip", ".eml",
+  ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".ppt", ".pptx",
+  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".heic",
+  ".txt", ".rtf", ".odt", ".ods", ".odp",
+  ".zip", ".rar", ".7z", ".eml", ".msg",
 ]);
 
 type Resultado = {

@@ -1,9 +1,14 @@
 import { HttpError } from "../http.js";
-import { avisarRecordatorios, correoConfigurado } from "../lib/correo.js";
+import {
+  adminsParaCorreo,
+  avisarRecordatorios,
+  avisarRecordatoriosEdt,
+  correoConfigurado,
+} from "../lib/correo.js";
 import { imapConfigurado, sincronizarCorreosEntrantes } from "../lib/correoEntrante.js";
 import { almacenDeRespaldos, crearRespaldo } from "../lib/respaldo.js";
 import { avisarRecordatoriosWhatsApp, whatsappConfigurado } from "../lib/whatsapp.js";
-import { agruparRecordatorios } from "./modelos.js";
+import { agruparRecordatorios, agruparRecordatoriosEdt } from "./modelos.js";
 import { CronRepositorio } from "./repositorio.js";
 
 /** Casos de uso ejecutados por el planificador (cron) sin sesión de usuario. */
@@ -17,16 +22,28 @@ export class CronServicio {
 
     const filas = await this.repo.tareasParaRecordatorio();
     const grupos = agruparRecordatorios(filas);
+    const filasEdt = await this.repo.actividadesEdtParaRecordatorio();
 
-    const enviados = correoConfigurado() ? await avisarRecordatorios(grupos) : 0;
+    // Las tareas espejo del EDT se avisan una sola vez, con el digest del EDT.
+    const gruposCorreo = agruparRecordatorios(
+      filas.filter((fila) => !fila.edtActividadId),
+    );
+    const gruposEdt = agruparRecordatoriosEdt(filasEdt, await adminsParaCorreo());
+
+    let enviados = 0;
+    if (correoConfigurado()) {
+      enviados += await avisarRecordatorios(gruposCorreo);
+      enviados += await avisarRecordatoriosEdt(gruposEdt);
+    }
     const porWhatsApp = whatsappConfigurado() ? await avisarRecordatoriosWhatsApp(grupos) : 0;
 
     console.log(
-      `[cron] recordatorios · ${filas.length} tareas · ${grupos.length} personas · ${enviados} correos · ${porWhatsApp} WhatsApp`,
+      `[cron] recordatorios · ${filas.length} tareas · ${filasEdt.length} EDT · ${grupos.length} personas · ${enviados} correos · ${porWhatsApp} WhatsApp`,
     );
     return {
       ok: true,
       tareas: filas.length,
+      edt: filasEdt.length,
       personas: grupos.length,
       correosEnviados: enviados,
       whatsappEnviados: porWhatsApp,
