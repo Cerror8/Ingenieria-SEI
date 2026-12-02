@@ -462,6 +462,40 @@ export function avisarFlujo(datos: {
   })().catch((e) => console.error("[correo] Aviso de flujo:", mensajeError(e)));
 }
 
+export function avisarSubidaExterna(datos: {
+  proyecto: string;
+  carpeta: string;
+  etiqueta: string;
+  archivo: string;
+  liderId: string | null;
+}): void {
+  void (async () => {
+    if (!correoConfigurado()) return;
+
+    const para = [
+      ...new Set([...(await correosDeUsuarios([datos.liderId])), ...(await correosDeAdmins())]),
+    ];
+    if (!para.length) return;
+
+    await enviarCorreo({
+      para,
+      asunto: `Nuevo archivo externo · ${datos.proyecto}`,
+      texto: `${datos.etiqueta} cargó "${datos.archivo}" en la carpeta ${datos.carpeta} del proyecto ${datos.proyecto}. El documento quedó en estado Borrador.`,
+      html: plantilla({
+        titulo: "Nuevo archivo cargado desde un enlace externo",
+        intro: `Una persona externa cargó un archivo en una carpeta compartida del proyecto ${datos.proyecto}.`,
+        detalles: [
+          { etiqueta: "Archivo", valor: datos.archivo },
+          { etiqueta: "Carpeta", valor: datos.carpeta },
+          { etiqueta: "Remitente", valor: datos.etiqueta },
+          { etiqueta: "Estado", valor: "Borrador" },
+        ],
+        cta: { texto: "Revisar documentos", url: enlaceApp() },
+      }),
+    });
+  })().catch((e) => console.error("[correo] Aviso de subida externa:", mensajeError(e)));
+}
+
 export type RecordatorioTarea = {
   titulo: string;
   tablero: string;

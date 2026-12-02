@@ -1,9 +1,10 @@
 import "dotenv/config";
 import { app } from "./app.js";
+import { pool } from "./db.js";
 import { asegurarAdmin } from "./auth/admin.js";
 import { asegurarEsquema } from "./lib/esquema.js";
 import { rellenarHitosDeActividades } from "./lib/edtFases.js";
-import { registrarDocumentosDeAdjuntosDeTodo } from "./lib/adjuntosEdt.js";
+import { registrarDocumentosDeAdjuntosDeTodo, aprobarDocumentosDeActividadesCompletadas } from "./lib/adjuntosEdt.js";
 
 const port = Number(process.env.PORT ?? 4000);
 
@@ -28,6 +29,13 @@ asegurarEsquema()
       .then((documentos) => {
         if (documentos > 0) {
           console.log(`Backfill del EDT: ${documentos} adjuntos registrados como documentos.`);
+        }
+        // Las evidencias de actividades ya completadas no deben quedar en revisión.
+        return aprobarDocumentosDeActividadesCompletadas(pool);
+      })
+      .then((aprobados) => {
+        if (aprobados > 0) {
+          console.log(`Backfill del EDT: ${aprobados} documentos aprobados por actividad completada.`);
         }
       })
       .catch((err) => console.error("No se pudo registrar los adjuntos como documentos:", err));

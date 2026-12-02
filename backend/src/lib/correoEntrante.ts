@@ -320,7 +320,12 @@ async function insertarDocumento(datos: {
         archivo_nombre, archivo_ruta, archivo_mime, archivo_tamano, fecha_documento,
         numero_documento, edt_actividad_id)
      VALUES ($1, $2, 'Comunicaciones', $3, 'v1.0', (now() AT TIME ZONE 'America/Bogota')::date,
-             $4, 'En revisión', $5, $6, $7, $8, $9, $10::date, NULL, $11)`,
+             $4,
+             CASE WHEN EXISTS (
+               SELECT 1 FROM edt_actividades a
+                WHERE a.id = $11 AND a.estado = 'Completado'
+             ) THEN 'Aprobado' ELSE 'En revisión' END,
+             $5, $6, $7, $8, $9, $10::date, NULL, $11)`,
     [
       crypto.randomUUID(),
       datos.nombre,

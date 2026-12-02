@@ -8,7 +8,7 @@ export class ArchivosServicio {
     return { directo: almacenEnBlob };
   }
 
-  autorizar(pathname: string, clientPayload: string | null | undefined) {
+  autorizar(pathname: string, clientPayload: string | null | undefined, usuarioId?: string) {
     let carpeta: CarpetaSubida;
     try {
       const payload = JSON.parse(clientPayload ?? "{}") as { carpeta?: unknown };
@@ -17,7 +17,7 @@ export class ArchivosServicio {
       throw new HttpError(400, "Solicitud de subida no válida");
     }
 
-    validarRutaSubida(pathname, carpeta);
+    validarRutaSubida(pathname, carpeta, usuarioId);
 
     return {
       maximumSizeInBytes: MAXIMO_POR_CARPETA[carpeta],

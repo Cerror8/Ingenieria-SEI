@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { ArchivosServicio } from "../archivos/servicio.js";
+import type { UsuarioSesion } from "../auth/session.js";
 import { ah } from "../http.js";
 
 export const archivos = Router();
@@ -17,7 +18,11 @@ archivos.post(
       request: req,
       body: req.body as HandleUploadBody,
       onBeforeGenerateToken: async (pathname, clientPayload) =>
-        servicio.autorizar(pathname, clientPayload),
+        servicio.autorizar(
+          pathname,
+          clientPayload,
+          (res.locals.usuario as UsuarioSesion | undefined)?.id,
+        ),
     });
 
     res.json(resultado);

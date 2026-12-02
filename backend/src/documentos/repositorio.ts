@@ -148,7 +148,14 @@ export class DocumentosRepositorio {
           archivo_nombre, archivo_ruta, archivo_mime, archivo_tamano, fecha_documento,
           numero_documento, edt_actividad_id)
        VALUES ($1, $2, $3, $4, $5, (now() AT TIME ZONE 'America/Bogota')::date,
-               $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+               $6,
+               CASE WHEN $7 = 'En revisión'
+                         AND EXISTS (
+                           SELECT 1 FROM edt_actividades a
+                            WHERE a.id = $15 AND a.estado = 'Completado'
+                         )
+                    THEN 'Aprobado' ELSE $7 END,
+               $8, $9, $10, $11, $12, $13, $14, $15)
        RETURNING ${CAMPOS_DOCUMENTO}`,
       [
         fila.id,

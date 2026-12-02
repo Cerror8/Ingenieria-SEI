@@ -10,6 +10,8 @@ import { archivos } from "./routes/archivos.js";
 import { auditoria } from "./routes/auditoria.js";
 import { auth } from "./routes/auth.js";
 import { calendario } from "./routes/calendario.js";
+import { compartido } from "./routes/compartido.js";
+import { compartidos } from "./routes/compartidos.js";
 import { contactos } from "./routes/contactos.js";
 import { cron } from "./routes/cron.js";
 import { dashboard } from "./routes/dashboard.js";
@@ -21,6 +23,7 @@ import { indicadores } from "./routes/indicadores.js";
 import { informes } from "./routes/informes.js";
 import { miTablero } from "./routes/mi-tablero.js";
 import { notificaciones } from "./routes/notificaciones.js";
+import { personal } from "./routes/personal.js";
 import { proyectos } from "./routes/proyectos.js";
 import { proyectoValores } from "./routes/proyecto-valores.js";
 import { tableros } from "./routes/tableros.js";
@@ -71,7 +74,10 @@ app.get(
 
 app.use("/api/auth", auth);
 app.use("/api/cron", cron);
+// Enlaces de carpeta: el acceso externo por token no usa sesión.
+app.use("/api/compartido", compartido);
 
+app.use("/api/compartidos", requireAuth, compartidos);
 app.use("/api/dashboard", requireAuth, dashboard);
 app.use("/api/proyectos", requireAuth, proyectos);
 app.use("/api/proyectos", requireAuth, proyectoValores);
@@ -91,5 +97,6 @@ app.use("/api/calendario", requireAuth, calendario);
 app.use("/api/usuarios", requireAuth, usuarios);
 app.use("/api/valores", requireAuth, valores);
 app.use("/api/formatos", requireAuth, formatos);
+app.use("/api/personal", requireAuth, personal);
 
 app.use(errorHandler);

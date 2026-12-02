@@ -458,6 +458,81 @@ export function asegurarEsquema(): Promise<void> {
         `CREATE INDEX IF NOT EXISTS ix_proyecto_avance_cortes
            ON proyecto_avance_cortes (proyecto_id, fecha_corte)`,
       );
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS carpeta_compartidos (
+          id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          proyecto_id      TEXT NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
+          carpeta          TEXT NOT NULL,
+          etiqueta         TEXT NOT NULL DEFAULT '',
+          token_hash       TEXT NOT NULL UNIQUE,
+          token_ultimos    TEXT NOT NULL DEFAULT '',
+          permite_subida   BOOLEAN NOT NULL DEFAULT true,
+          expira_en        TIMESTAMPTZ,
+          revocado_en      TIMESTAMPTZ,
+          ultimo_acceso_en TIMESTAMPTZ,
+          creado_por       TEXT NOT NULL,
+          creado_en        TIMESTAMPTZ NOT NULL DEFAULT now(),
+          actualizado_en   TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      await pool.query(
+        `CREATE INDEX IF NOT EXISTS ix_carpeta_compartidos_proyecto
+           ON carpeta_compartidos (proyecto_id, carpeta)`,
+      );
+      await pool.query(
+        `CREATE INDEX IF NOT EXISTS ix_carpeta_compartidos_hash
+           ON carpeta_compartidos (token_hash)`,
+      );
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS carpeta_compartidos_accesos (
+          id            BIGSERIAL PRIMARY KEY,
+          compartido_id UUID NOT NULL REFERENCES carpeta_compartidos(id) ON DELETE CASCADE,
+          accion        TEXT NOT NULL CHECK (accion IN ('Acceso', 'Descarga', 'Subida')),
+          detalle       TEXT NOT NULL DEFAULT '',
+          ip            TEXT NOT NULL DEFAULT '',
+          agente        TEXT NOT NULL DEFAULT '',
+          creado_en     TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      await pool.query(
+        `CREATE INDEX IF NOT EXISTS ix_carpeta_compartidos_accesos
+           ON carpeta_compartidos_accesos (compartido_id, creado_en DESC)`,
+      );
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS personal_carpetas (
+          id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+          raiz       TEXT NOT NULL CHECK (raiz IN ('proyectos', 'documentacion')),
+          nombre     TEXT NOT NULL DEFAULT '',
+          ruta       TEXT NOT NULL DEFAULT '',
+          creado_en  TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      await pool.query(
+        `CREATE UNIQUE INDEX IF NOT EXISTS ux_personal_carpetas
+           ON personal_carpetas (usuario_id, raiz, ruta)`,
+      );
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS personal_archivos (
+          id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          usuario_id     UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+          carpeta_id     UUID NOT NULL REFERENCES personal_carpetas(id) ON DELETE CASCADE,
+          nombre         TEXT NOT NULL,
+          archivo_nombre TEXT,
+          archivo_ruta   TEXT NOT NULL,
+          archivo_mime   TEXT,
+          archivo_tamano BIGINT,
+          creado_en      TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      await pool.query(
+        `CREATE INDEX IF NOT EXISTS ix_personal_archivos_carpeta
+           ON personal_archivos (carpeta_id)`,
+      );
+      await pool.query(
+        `CREATE INDEX IF NOT EXISTS ix_personal_archivos_usuario
+           ON personal_archivos (usuario_id)`,
+      );
       // Sin default al agregarla: así las filas existentes no quedan marcadas como "actualizadas" hoy.
       await pool.query("ALTER TABLE valores_referencia ADD COLUMN IF NOT EXISTS actualizado_en TIMESTAMPTZ");
       await pool.query(

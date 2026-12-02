@@ -95,7 +95,7 @@ async function subirArchivo<T>(
 }
 
 type ArchivoEnBlob = { nombre: string; ruta: string; mime: string | null; tamano: number };
-type CarpetaSubida = "documentos" | "valores" | "tareas" | "paquetes";
+type CarpetaSubida = "documentos" | "valores" | "tareas" | "paquetes" | "personal";
 
 let soporteSubidaDirecta: Promise<boolean> | null = null;
 
@@ -109,17 +109,46 @@ function admiteSubidaDirecta() {
 }
 
 // Con Blob conectado el navegador sube directo al store y evita el límite de cuerpo de Vercel.
-async function subirEnBlob(archivo: File, carpeta: CarpetaSubida): Promise<ArchivoEnBlob | null> {
+async function subirEnBlob(
+  archivo: File,
+  carpeta: CarpetaSubida,
+  prefijo = carpeta,
+): Promise<ArchivoEnBlob | null> {
   if (!(await admiteSubidaDirecta())) return null;
 
   try {
     const { upload } = await import("@vercel/blob/client");
     const extension = archivo.name.match(/\.[a-z0-9]+$/i)?.[0].toLowerCase() ?? "";
     const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    const blob = await upload(`${carpeta}/${id}${extension}`, archivo, {
+    const blob = await upload(`${prefijo}/${id}${extension}`, archivo, {
       access: "private",
       handleUploadUrl: `${API_URL}/archivos`,
       clientPayload: JSON.stringify({ carpeta }),
+      contentType: archivo.type || undefined,
+    });
+    return {
+      nombre: archivo.name,
+      ruta: `blob:${blob.pathname}`,
+      mime: archivo.type || null,
+      tamano: archivo.size,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function subirEnBlobCompartido(
+  archivo: File,
+  token: string,
+  prefijo: string,
+): Promise<ArchivoEnBlob | null> {
+  try {
+    const { upload } = await import("@vercel/blob/client");
+    const extension = archivo.name.match(/\.[a-z0-9]+$/i)?.[0].toLowerCase() ?? "";
+    const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const blob = await upload(`${prefijo}/${id}${extension}`, archivo, {
+      access: "private",
+      handleUploadUrl: `${API_URL}/compartido/${encodeURIComponent(token)}/blob`,
       contentType: archivo.type || undefined,
     });
     return {
@@ -634,6 +663,88 @@ export type EliminacionProyectoApi = {
   puedeEliminar: boolean;
 };
 
+export type CompartidoApi = {
+  id: string;
+  proyectoId: string;
+  carpeta: string;
+  etiqueta: string;
+  tokenUltimos: string;
+  permiteSubida: boolean;
+  expiraEn: string | null;
+  revocadoEn: string | null;
+  ultimoAccesoEn: string | null;
+  creadoPor: string;
+  creadoEn: string;
+  accesos: number;
+  subidas: number;
+};
+
+export type CompartidoCreadoApi = {
+  compartido: CompartidoApi;
+  token: string;
+  enlace: string;
+};
+
+export type AccesoCompartidoApi = {
+  accion: "Acceso" | "Descarga" | "Subida";
+  detalle: string;
+  ip: string;
+  agente: string;
+  creadoEn: string;
+};
+
+export type DocumentoCompartidoApi = {
+  id: string;
+  nombre: string;
+  tipo: string;
+  carpeta: string | null;
+  version: string;
+  fecha: string;
+  estado: Document["status"];
+  fechaDocumento: string | null;
+  numeroDocumento: string | null;
+  archivoNombre: string | null;
+  archivoMime: string | null;
+  archivoTamano: number | null;
+};
+
+export type CompartidoPublicoApi = {
+  proyecto: { id: string; nombre: string };
+  carpeta: string;
+  carpetaNombre: string;
+  etiqueta: string;
+  permiteSubida: boolean;
+  expiraEn: string | null;
+  subidaRuta: string;
+  documentos: DocumentoCompartidoApi[];
+};
+
+export type CarpetaPersonalApi = {
+  id: string;
+  nombre: string;
+  ruta: string;
+  archivos: number;
+};
+
+export type ArchivoPersonalApi = {
+  id: string;
+  carpetaId: string;
+  nombre: string;
+  archivoNombre: string | null;
+  archivoMime: string | null;
+  archivoTamano: number | null;
+  creadoEn: string;
+};
+
+export type ArbolPersonalApi = {
+  raices: Array<{
+    raiz: "proyectos" | "documentacion";
+    nombre: string;
+    carpetas: CarpetaPersonalApi[];
+    documentos: ArchivoPersonalApi[];
+  }>;
+};
+
 export const mapProyecto = (p: ProyectoApi): Project => ({
   id: p.id,
   name: p.nombre,
@@ -966,6 +1077,63 @@ export const api = {
     `${API_URL}/documentos/${encodeURIComponent(id)}/archivo${descargar ? "?descargar=1" : ""}`,
   documentosZipUrl: (proyectoId: string) =>
     `${API_URL}/documentos/zip?proyectoId=${encodeURIComponent(proyectoId)}`,
+  compartidos: (proyectoId: string, carpeta?: string) =>
+    request<{ compartidos: CompartidoApi[] }>(`/compartidos${query({ proyectoId, carpeta })}`),
+  crearCompartido: (datos: {
+    proyectoId: string;
+    carpeta: string;
+    etiqueta?: string;
+    permiteSubida?: boolean;
+    diasVigencia?: number | null;
+  }) => request<CompartidoCreadoApi>("/compartidos", { method: "POST", body: datos }),
+  revocarCompartido: (id: string) =>
+    request<{ ok: boolean }>(`/compartidos/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  accesosCompartido: (id: string) =>
+    request<{ accesos: AccesoCompartidoApi[] }>(`/compartidos/${encodeURIComponent(id)}/accesos`),
+  compartidoPublico: (token: string) =>
+    request<CompartidoPublicoApi>(`/compartido/${encodeURIComponent(token)}`),
+  compartidoArchivoUrl: (token: string, documentoId: string) =>
+    `${API_URL}/compartido/${encodeURIComponent(token)}/documentos/${encodeURIComponent(documentoId)}/archivo`,
+  subirArchivoCompartido: async (token: string, archivo: File, subidaRuta: string) => {
+    const meta = await subirEnBlobCompartido(archivo, token, subidaRuta);
+    if (meta) {
+      return request<{ documento: DocumentoCompartidoApi }>(
+        `/compartido/${encodeURIComponent(token)}/archivos`,
+        { method: "POST", body: { archivo: meta } },
+      );
+    }
+
+    const formulario = new FormData();
+    formulario.append("archivo", archivo);
+    return subirArchivo<{ documento: DocumentoCompartidoApi }>(
+      `/compartido/${encodeURIComponent(token)}/archivos`,
+      formulario,
+    );
+  },
+
+  personal: () => request<ArbolPersonalApi>("/personal"),
+  crearCarpetaPersonal: (datos: { raiz: "proyectos" | "documentacion"; rutaPadre?: string; nombre: string }) =>
+    request<{ carpeta: CarpetaPersonalApi }>("/personal/carpetas", { method: "POST", body: datos }),
+  eliminarCarpetaPersonal: (id: string) =>
+    request<{ ok: boolean }>(`/personal/carpetas/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  subirArchivoPersonal: async (usuarioId: string, carpetaId: string, archivo: File) => {
+    const meta = await subirEnBlob(archivo, "personal", `personal/${usuarioId}`);
+    if (meta) {
+      return request<{ archivo: ArchivoPersonalApi }>("/personal/archivos", {
+        method: "POST",
+        body: { carpetaId, archivo: meta },
+      });
+    }
+
+    const formulario = new FormData();
+    formulario.append("carpetaId", carpetaId);
+    formulario.append("archivo", archivo);
+    return subirArchivo<{ archivo: ArchivoPersonalApi }>("/personal/archivos", formulario);
+  },
+  archivoPersonalUrl: (id: string) =>
+    `${API_URL}/personal/archivos/${encodeURIComponent(id)}/archivo`,
+  eliminarArchivoPersonal: (id: string) =>
+    request<{ ok: boolean }>(`/personal/archivos/${encodeURIComponent(id)}`, { method: "DELETE" }),
   importarDocumentosZip: async (archivo: File, proyectoId: string) => {
     const meta = await subirEnBlob(archivo, "paquetes");
     if (meta) {

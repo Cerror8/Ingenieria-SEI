@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  FileText, FolderOpen, Activity, ChevronRight,
+  FileText, FolderOpen, FolderKanban, Activity, ChevronRight,
   Download, Eye, Edit2, ArrowLeft, X, Upload,
   Clock, Sliders, Archive, FileUp, ListChecks
 } from "lucide-react";
@@ -16,6 +16,7 @@ import { CargandoModule, ErrorModule } from "../../../components/DataState";
 import { SubirDocumentoModal } from "../../documentos/SubirDocumentoModal";
 import { ActualizarDocumentoModal } from "../../documentos/ActualizarDocumentoModal";
 import { ChecklistDocumentalModal } from "../ChecklistDocumentalModal";
+import { VistaGeneralCarpetas } from "../../documentos/VistaGeneralCarpetas";
 import { EdtTab } from "../EdtTab";
 import { GanttTab } from "../GanttTab";
 import { PresupuestoTab } from "../PresupuestoTab";
@@ -27,6 +28,8 @@ import { chartColor, ejeChart, estiloTooltipCompacto, gridChart } from "../../..
 import { StatusBadge, Bar2, Crumb } from "../../../components/shared";
 import logoSei from "../../../../assets/brand/logo-sei.png";
 
+const DOC_SIN_CARPETA = "__sin-carpeta";
+
 export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, onEdit, onShowToast }: {
   projectId: string; initialTab?: string; onBack: () => void; onEdit: () => void;
   onShowToast: (msg: string) => void;
@@ -34,6 +37,7 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
   const [tab, setTab] = useState(initialTab);
   const [docCat, setDocCat] = useState("Todos");
   const [docFolder, setDocFolder] = useState("Todas");
+  const [docVistaGeneral, setDocVistaGeneral] = useState(false);
   const [seguimientoAvance, setSeguimientoAvance] = useState(0);
   const [guardandoAvance, setGuardandoAvance] = useState(false);
   const [mostrarSubida, setMostrarSubida] = useState(false);
@@ -152,10 +156,12 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
   const carpetasConDocumentos = carpetas.filter((carpeta) =>
     projDocs.some((doc) => doc.folder === carpeta || doc.folder?.startsWith(`${carpeta}/`)),
   ).length;
-  const filteredDocs = projDocs.filter((doc) => {
-    const coincideTipo = docCat === "Todos" || doc.type === docCat;
-    const coincideCarpeta = docFolder === "Todas" || (doc.folder ?? "").startsWith(docFolder);
-    return coincideTipo && coincideCarpeta;
+  const docsPorTipo = docCat === "Todos" ? projDocs : projDocs.filter((doc) => doc.type === docCat);
+  const docsSinCarpeta = projDocs.filter((doc) => !doc.folder).length;
+  const filteredDocs = docsPorTipo.filter((doc) => {
+    if (docFolder === "Todas") return true;
+    if (docFolder === DOC_SIN_CARPETA) return !doc.folder;
+    return (doc.folder ?? "").startsWith(docFolder);
   });
 
   const actividadesCompletadas = ganttActivities.filter(a => a.status === "Completada").length;
@@ -523,6 +529,18 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button
+                    type="button"
+                    onClick={() => setDocVistaGeneral((valor) => !valor)}
+                    aria-pressed={docVistaGeneral}
+                    className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      docVistaGeneral
+                        ? "border-[#C2410C] bg-orange-50 text-[#C2410C]"
+                        : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+                    }`}
+                  >
+                    <FolderKanban className="w-3.5 h-3.5" /> {docVistaGeneral ? "Ver documentos" : "Vista general"}
+                  </button>
+                  <button
                     onClick={() => { window.location.href = api.documentosZipUrl(projectId); }}
                     className="flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50"
                   >
@@ -579,7 +597,7 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                     {cat}
                   </button>
                 ))}
-                {carpetas.length > 0 && (
+                {!docVistaGeneral && (carpetas.length > 0 || docsSinCarpeta > 0) && (
                   <select
                     value={docFolder}
                     onChange={(e) => setDocFolder(e.target.value)}
@@ -588,11 +606,29 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                   >
                     <option value="Todas">Todas las carpetas</option>
                     {carpetas.map((carpeta) => (
-                      <option key={carpeta} value={carpeta}>{carpeta}</option>
+                      <option key={carpeta} value={carpeta} title={carpeta}>{nombreCarpeta(carpeta)}</option>
                     ))}
+                    {docsSinCarpeta > 0 && (
+                      <option value={DOC_SIN_CARPETA}>Sin carpeta ({docsSinCarpeta})</option>
+                    )}
                   </select>
                 )}
               </div>
+              {docVistaGeneral ? (
+                <VistaGeneralCarpetas
+                  carpetas={carpetas}
+                  documentos={docsPorTipo}
+                  onVerCarpeta={(ruta) => {
+                    setDocFolder(ruta);
+                    setDocVistaGeneral(false);
+                  }}
+                  mensajeVacio={
+                    docCat === "Todos"
+                      ? "Este proyecto aún no tiene documentos. Carga el primero o actualiza desde un ZIP."
+                      : "No hay documentos de este tipo."
+                  }
+                />
+              ) : (
               <div className="rounded-lg border border-slate-200/80 overflow-hidden">
                 <div className="overflow-x-auto">
                 <table className="w-full min-w-[1000px] text-sm">
@@ -675,6 +711,7 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                 </table>
                 </div>
               </div>
+              )}
             </div>
           )}
 

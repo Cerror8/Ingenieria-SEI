@@ -1,4 +1,5 @@
 import { pool, type Db } from "../db.js";
+import { aprobarDocumentosDeActividadesCompletadas } from "./adjuntosEdt.js";
 import { registrarCorteAvance } from "./curvaS.js";
 
 type Consulta = typeof pool | Db;
@@ -90,6 +91,8 @@ export async function recalcularAvanceProyecto(
       [proyectoId, avance, origen],
     );
   }
+  // Las evidencias de actividades ya completadas dejan de quedar en revisión.
+  await aprobarDocumentosDeActividadesCompletadas(db, proyectoId);
   await registrarCorteAvance(db, proyectoId);
   return { avance, origen };
 }

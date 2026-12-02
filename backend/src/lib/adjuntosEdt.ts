@@ -13,7 +13,14 @@ const INSERTAR_ESPEJO = `
      edt_actividad_id, adjunto_tarea_id)
   SELECT gen_random_uuid()::text, a.nombre, 'Evidencias', NULL, 'v1.0',
          (now() AT TIME ZONE 'America/Bogota')::date,
-         COALESCE(u.nombre, 'Sistema'), 'En revisión', t.proyecto_id,
+         COALESCE(u.nombre, 'Sistema'),
+         CASE WHEN t.columna = 'completado'
+                   OR EXISTS (
+                     SELECT 1 FROM edt_actividades e
+                      WHERE e.id = t.edt_actividad_id AND e.estado = 'Completado'
+                   )
+              THEN 'Aprobado' ELSE 'En revisión' END,
+         t.proyecto_id,
          a.nombre,
          CASE WHEN a.ruta LIKE 'blob:%' THEN a.ruta ELSE 'tareas/' || a.ruta END,
          a.mime, a.tamano, (now() AT TIME ZONE 'America/Bogota')::date,
@@ -65,4 +72,24 @@ export async function aprobarDocumentosDeTarea(db: Consulta, tareaId: string): P
         AND adjunto_tarea_id IN (SELECT id FROM adjuntos_tarea WHERE tarea_id = $1)`,
     [tareaId],
   );
+}
+
+// Las evidencias de una actividad completada ya cumplieron su ciclo: se
+// aprueban aunque se hayan cargado después de cerrarla. Cubre tareas movidas a
+// "completado", checklist y cualquier cambio de estado del EDT.
+export async function aprobarDocumentosDeActividadesCompletadas(
+  db: Consulta,
+  proyectoId?: string,
+): Promise<number> {
+  const { rowCount } = await db.query(
+    `UPDATE documentos d
+        SET estado = 'Aprobado', actualizado_en = now()
+       FROM edt_actividades a
+      WHERE d.edt_actividad_id = a.id
+        AND a.estado = 'Completado'
+        AND d.estado = 'En revisión'
+        ${proyectoId ? "AND a.proyecto_id = $1" : ""}`,
+    proyectoId ? [proyectoId] : [],
+  );
+  return rowCount ?? 0;
 }

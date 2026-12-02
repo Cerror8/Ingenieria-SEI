@@ -678,3 +678,75 @@ CREATE TABLE IF NOT EXISTS proyecto_valores (
 
 CREATE INDEX IF NOT EXISTS ix_proyecto_valores_proyecto ON proyecto_valores (proyecto_id, categoria);
 CREATE INDEX IF NOT EXISTS ix_proyecto_valores_tipo ON proyecto_valores (tipo_proyecto);
+
+-- ---------------------------------------------------------------------
+-- Enlaces de carpeta compartida con personas externas. El token se
+-- entrega una sola vez y se guarda únicamente su hash SHA-256; el
+-- acceso externo es de solo lectura/descarga y carga en la carpeta.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS carpeta_compartidos (
+  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  proyecto_id      TEXT NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
+  carpeta          TEXT NOT NULL,
+  etiqueta         TEXT NOT NULL DEFAULT '',
+  token_hash       TEXT NOT NULL UNIQUE,
+  token_ultimos    TEXT NOT NULL DEFAULT '',
+  permite_subida   BOOLEAN NOT NULL DEFAULT true,
+  expira_en        TIMESTAMPTZ,
+  revocado_en      TIMESTAMPTZ,
+  ultimo_acceso_en TIMESTAMPTZ,
+  creado_por       TEXT NOT NULL,
+  creado_en        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  actualizado_en   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ix_carpeta_compartidos_proyecto
+  ON carpeta_compartidos (proyecto_id, carpeta);
+CREATE INDEX IF NOT EXISTS ix_carpeta_compartidos_hash
+  ON carpeta_compartidos (token_hash);
+
+CREATE TABLE IF NOT EXISTS carpeta_compartidos_accesos (
+  id            BIGSERIAL PRIMARY KEY,
+  compartido_id UUID NOT NULL REFERENCES carpeta_compartidos(id) ON DELETE CASCADE,
+  accion        TEXT NOT NULL CHECK (accion IN ('Acceso', 'Descarga', 'Subida')),
+  detalle       TEXT NOT NULL DEFAULT '',
+  ip            TEXT NOT NULL DEFAULT '',
+  agente        TEXT NOT NULL DEFAULT '',
+  creado_en     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ix_carpeta_compartidos_accesos
+  ON carpeta_compartidos_accesos (compartido_id, creado_en DESC);
+
+-- ---------------------------------------------------------------------
+-- Espacio personal de cada usuario: dos raíces fijas (proyectos
+-- personales y documentación personal) con carpetas anidadas.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS personal_carpetas (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  raiz       TEXT NOT NULL CHECK (raiz IN ('proyectos', 'documentacion')),
+  nombre     TEXT NOT NULL DEFAULT '',
+  ruta       TEXT NOT NULL DEFAULT '',
+  creado_en  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_personal_carpetas
+  ON personal_carpetas (usuario_id, raiz, ruta);
+
+CREATE TABLE IF NOT EXISTS personal_archivos (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  usuario_id     UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  carpeta_id     UUID NOT NULL REFERENCES personal_carpetas(id) ON DELETE CASCADE,
+  nombre         TEXT NOT NULL,
+  archivo_nombre TEXT,
+  archivo_ruta   TEXT NOT NULL,
+  archivo_mime   TEXT,
+  archivo_tamano BIGINT,
+  creado_en      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ix_personal_archivos_carpeta
+  ON personal_archivos (carpeta_id);
+CREATE INDEX IF NOT EXISTS ix_personal_archivos_usuario
+  ON personal_archivos (usuario_id);
