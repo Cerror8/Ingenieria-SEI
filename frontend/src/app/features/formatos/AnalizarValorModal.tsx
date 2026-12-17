@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx-js-style";
+import * as pdfjs from "pdfjs-dist";
+import { convertToHtml } from "mammoth/mammoth.browser";
 import { Check, FileSpreadsheet, Table2, Trash2, X } from "lucide-react";
 import {
   api,
@@ -9,7 +11,58 @@ import {
 } from "../../api/client";
 import { detectarCabecera, extraerTabla, limitesHoja } from "./tablasExcel";
 
-const EXTENSIONES = [".xls", ".xlsx", ".csv"];
+const EXTENSIONES = [".xls", ".xlsx", ".csv", ".pdf", ".docx"];
+
+pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+
+async function leerPdf(buffer: ArrayBuffer): Promise<XLSX.WorkBook> {
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
+  const filas: string[][] = [];
+  for (let numero = 1; numero <= pdf.numPages; numero += 1) {
+    const pagina = await pdf.getPage(numero);
+    const contenido = await pagina.getTextContent();
+    const renglones = new Map<number, Array<{ x: number; texto: string }>>();
+    for (const item of contenido.items) {
+      if (!("str" in item) || !item.str.trim()) continue;
+      const y = Math.round(item.transform[5] / 3) * 3;
+      const grupo = renglones.get(y) ?? [];
+      grupo.push({ x: item.transform[4], texto: item.str.trim() });
+      renglones.set(y, grupo);
+    }
+    for (const [, partes] of [...renglones].sort(([a], [b]) => b - a)) {
+      const texto = partes.sort((a, b) => a.x - b.x).map((parte) => parte.texto).join("   ");
+      const celdas = texto.split(/\s{2,}|\t/).map((celda) => celda.trim()).filter(Boolean);
+      if (celdas.length) filas.push(celdas);
+    }
+    if (numero < pdf.numPages) filas.push([]);
+  }
+  const hoja = XLSX.utils.aoa_to_sheet(filas);
+  return { SheetNames: ["PDF"], Sheets: { PDF: hoja } };
+}
+
+async function leerDocx(buffer: ArrayBuffer): Promise<XLSX.WorkBook> {
+  const { value } = await convertToHtml({ arrayBuffer: buffer });
+  const documento = new DOMParser().parseFromString(value, "text/html");
+  const hojas: XLSX.WorkBook["Sheets"] = {};
+  const nombres: string[] = [];
+  [...documento.querySelectorAll("table")].forEach((tabla, indice) => {
+    const filas = [...tabla.querySelectorAll("tr")].map((fila) =>
+      [...fila.querySelectorAll("th,td")].map((celda) => (celda.textContent ?? "").replace(/\s+/g, " ").trim()),
+    );
+    if (!filas.some((fila) => fila.some(Boolean))) return;
+    const nombre = `Tabla ${indice + 1}`;
+    nombres.push(nombre);
+    hojas[nombre] = XLSX.utils.aoa_to_sheet(filas);
+  });
+  if (!nombres.length) {
+    const filas = (documento.body.textContent ?? "").split(/\r?\n/).map((fila) => fila.split(/\t|\s{2,}/).map((celda) => celda.trim()).filter(Boolean)).filter((fila) => fila.length);
+    if (filas.length) {
+      nombres.push("Texto");
+      hojas.Texto = XLSX.utils.aoa_to_sheet(filas);
+    }
+  }
+  return { SheetNames: nombres, Sheets: hojas };
+}
 
 const extensionDe = (nombre: string) => {
   const punto = nombre.lastIndexOf(".");
@@ -64,7 +117,7 @@ export function AnalizarValorModal({
   useEffect(() => {
     const soportado = EXTENSIONES.includes(extensionDe(valor.archivoNombre));
     if (!soportado) {
-      setCarga({ tipo: "error", mensaje: "La tabla solo se puede extraer de archivos Excel (.xls, .xlsx) o CSV." });
+      setCarga({ tipo: "error", mensaje: "La tabla solo se puede extraer de archivos Excel, CSV, PDF o DOCX." });
       return;
     }
 
@@ -79,7 +132,12 @@ export function AnalizarValorModal({
         const buffer = await respuesta.arrayBuffer();
         if (cancelado) return;
         await new Promise((resolver) => window.setTimeout(resolver, 30));
-        const libro = XLSX.read(buffer, { type: "array", cellStyles: false, cellDates: false });
+        const extension = extensionDe(valor.archivoNombre);
+        const libro = extension === ".pdf"
+          ? await leerPdf(buffer)
+          : extension === ".docx"
+            ? await leerDocx(buffer)
+            : XLSX.read(buffer, { type: "array", cellStyles: false, cellDates: false });
         if (cancelado) return;
         setCarga({ tipo: "listo", libro });
         setHojaActiva(libro.SheetNames[0] ?? "");

@@ -112,7 +112,7 @@ function admiteSubidaDirecta() {
 async function subirEnBlob(
   archivo: File,
   carpeta: CarpetaSubida,
-  prefijo = carpeta,
+  prefijo: string = carpeta,
 ): Promise<ArchivoEnBlob | null> {
   if (!(await admiteSubidaDirecta())) return null;
 
@@ -187,7 +187,7 @@ export type ProyectoApi = {
   creadoPor: string | null;
   creadoEn: string;
   linea: string;
-  tipoContrato: "Obra" | "Interventoría";
+  tipoContrato: TipoContrato;
   estructura: string | null;
   responsable: string;
   liderId: string | null;
@@ -242,7 +242,7 @@ export type DocumentoApi = {
 
 export type EdtEstado = "Completado" | "En ejecución" | "No realizado";
 export type EdtTipoActividad = "Actividad" | "Documento" | "Acta";
-export type TipoContrato = "Obra" | "Interventoría";
+export type TipoContrato = "Obra" | "Interventoría" | "Consultoría";
 
 export type EdtFaseApi = {
   id: string;
@@ -443,6 +443,33 @@ export type NuevoDesembolso = {
   numeroActa?: string | null;
 };
 
+export type MovimientoContabilidadObraApi = {
+  id: string;
+  fecha: string;
+  clasificacion: string;
+  tercero: string;
+  actividad: string;
+  descripcion: string;
+  ingresos: number;
+  egresos: number;
+  deudas: number;
+  facturaElectronica: boolean;
+  codigoFactura: string;
+  observaciones: string;
+  esPrestamo: boolean;
+  cargo: string;
+  periodo: string;
+  descripcionLaboral: string;
+  fechaInicio: string | null;
+  fechaFin: string | null;
+  pagoExtra: number;
+  lineaPresupuestoId: string | null;
+  lineaPresupuestoCodigo?: string | null;
+  lineaPresupuestoDescripcion?: string | null;
+};
+
+export type NuevoMovimientoContabilidadObra = Omit<MovimientoContabilidadObraApi, "id">;
+
 export type DetalleProyectoApi = {
   proyecto: ProyectoApi;
   documentos: DocumentoApi[];
@@ -456,6 +483,10 @@ export type CurvaSPuntoApi = {
   avanceReal: number | null;
   ejecucionProgramada: number;
   ejecucionReal: number | null;
+  valorProgramado: number;
+  valorEjecutado: number | null;
+  valorGanado: number | null;
+  diferenciaValorGanado: number | null;
 };
 
 export type CurvaSApi = {
@@ -477,6 +508,11 @@ export type CurvaSApi = {
     ejecucionRealHoy: number;
     desviacionEjecucion: number;
     diasEquivalentes: number;
+    valorProgramadoHoy: number;
+    valorEjecutadoHoy: number;
+    valorGanadoHoy: number;
+    diferenciaValorGanado: number;
+    diferenciaNeutral: number;
   };
 };
 
@@ -552,6 +588,66 @@ export type NuevoProyectoValor = {
   valorId?: string | null;
   tablaId?: string | null;
   filaIndice?: number | null;
+};
+
+export type LineaPresupuestoApi = {
+  id: string;
+  proyectoId: string;
+  actividadEdtId: string | null;
+  actividadEdtNombre: string | null;
+  apus: Array<{ id: string; codigo: string; region: string; publicacion: string; descripcion: string; unidad: string; valorUnitario: number }>;
+  codigo: string;
+  codigoEdt: string;
+  descripcion: string;
+  unidad: string;
+  cantidad: number;
+  valorUnitario: number;
+  valorTotal: number;
+  clase: "Item" | "Indirecto" | "Otro";
+  categoria: string;
+  codigoApu: string;
+  regionApu: string;
+  fuente: string;
+};
+
+export type NuevaLineaPresupuesto = Omit<LineaPresupuestoApi,
+  "id" | "proyectoId" | "valorTotal" | "fuente" | "actividadEdtNombre" | "apus"
+> & { apuIds: string[]; tiposRecursoApu: RecursoApuApi["tipo"][] };
+
+export type ApuCatalogoApi = {
+  id: string;
+  region: string;
+  codigo: string;
+  descripcion: string;
+  unidad: string;
+  valorUnitario: number;
+  publicacion: string;
+  totalRecursos: number;
+  disponible: boolean;
+};
+
+export type RecursoApuApi = {
+  id: string;
+  tipo: "Equipo" | "Mano de obra" | "Material" | "Transporte";
+  codigo: string;
+  descripcion: string;
+  unidad: string;
+  rendimiento: number;
+  valorUnitario: number;
+  valorTotal: number;
+  categoria: string;
+  apuCodigo?: string | null;
+  apuRegion?: string | null;
+  apuPublicacion?: string | null;
+};
+
+export type NuevoApuCatalogo = {
+  codigo: string;
+  descripcion: string;
+  unidad: string;
+  valorUnitario: number;
+  hojaFuente: string;
+  recursos: Array<Pick<RecursoApuApi, "tipo" | "codigo" | "descripcion" | "unidad" | "rendimiento" | "valorUnitario" | "categoria">>;
 };
 
 export type EstiloCeldaApi = {
@@ -949,6 +1045,64 @@ export const api = {
   eliminarProyectoValor: (proyectoId: string, valorId: string) =>
     request<{ ok: boolean; resumen: ResumenValoresProyectoApi }>(
       `/proyectos/${encodeURIComponent(proyectoId)}/valores/${encodeURIComponent(valorId)}`,
+      { method: "DELETE" },
+    ),
+
+  listarCatalogoApu: (region: string, q = "") => {
+    const params = new URLSearchParams({ region, q });
+    return request<{ apus: ApuCatalogoApi[] }>(`/proyectos/catalogo/apu?${params.toString()}`);
+  },
+  detalleCatalogoApu: (apuId: string) =>
+    request<{ apu: ApuCatalogoApi; recursos: RecursoApuApi[] }>(`/proyectos/catalogo/apu/${encodeURIComponent(apuId)}`),
+  importarCatalogoApu: (region: string, publicacion: string, archivoFuente: string, apus: NuevoApuCatalogo[]) =>
+    request<{ importados: number; recursos: number; region: string; publicacion: string }>(
+      "/proyectos/catalogo/apu/importar",
+      { method: "POST", body: { region, publicacion, archivoFuente, apus } },
+    ),
+
+  presupuestoContractual: (proyectoId: string) =>
+    request<{
+      proyecto: { id: string; nombre: string; tipoContrato: "Obra" | "Interventoría" | "Consultoría" };
+      lineas: LineaPresupuestoApi[];
+      totalPorClase: Record<string, number>;
+      tasaAdministracion: number;
+      administracion: number;
+      total: number;
+    }>(`/proyectos/${encodeURIComponent(proyectoId)}/presupuesto-contractual`),
+  crearLineaPresupuesto: (proyectoId: string, linea: NuevaLineaPresupuesto) =>
+    request<{ linea: LineaPresupuestoApi }>(
+      `/proyectos/${encodeURIComponent(proyectoId)}/presupuesto-contractual`,
+      { method: "POST", body: linea },
+    ),
+  importarPresupuestoContractual: (proyectoId: string, fuente: string, lineas: Array<{
+    codigo: string; sector: string; clase: "Item" | "Otro"; categoria: string;
+    descripcion: string; unidad: string; cantidad: number; valorUnitario: number;
+  }>) =>
+    request<{ importadas: number; lineas: LineaPresupuestoApi[] }>(
+      `/proyectos/${encodeURIComponent(proyectoId)}/presupuesto-contractual/importar`,
+      { method: "POST", body: { fuente, lineas } },
+    ),
+  eliminarLineaPresupuesto: (proyectoId: string, lineaId: string) =>
+    request<{ ok: boolean; lineas: LineaPresupuestoApi[] }>(
+      `/proyectos/${encodeURIComponent(proyectoId)}/presupuesto-contractual/${encodeURIComponent(lineaId)}`,
+      { method: "DELETE" },
+    ),
+  recursosLineaPresupuesto: (proyectoId: string, lineaId: string) =>
+    request<{ recursos: RecursoApuApi[] }>(
+      `/proyectos/${encodeURIComponent(proyectoId)}/presupuesto-contractual/${encodeURIComponent(lineaId)}/recursos`,
+    ),
+  contabilidadObra: (proyectoId: string) =>
+    request<{ proyecto: { id: string; nombre: string }; movimientos: MovimientoContabilidadObraApi[] }>(
+      `/proyectos/${encodeURIComponent(proyectoId)}/contabilidad-obra`,
+    ),
+  crearMovimientoContabilidadObra: (proyectoId: string, movimiento: NuevoMovimientoContabilidadObra) =>
+    request<{ movimiento: MovimientoContabilidadObraApi }>(
+      `/proyectos/${encodeURIComponent(proyectoId)}/contabilidad-obra`,
+      { method: "POST", body: movimiento },
+    ),
+  eliminarMovimientoContabilidadObra: (proyectoId: string, movimientoId: string) =>
+    request<{ ok: boolean }>(
+      `/proyectos/${encodeURIComponent(proyectoId)}/contabilidad-obra/${encodeURIComponent(movimientoId)}`,
       { method: "DELETE" },
     ),
 

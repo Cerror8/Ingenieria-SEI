@@ -46,6 +46,7 @@ export type ViewType =
   | "informes"
   | "documentos"
   | "seguimiento"
+  | "presupuesto"
   | "tableros"
   | "mi-tablero"
   | "calendario"
@@ -67,7 +68,7 @@ export interface Project {
   liderId: string | null;
   estructura: string | null;
   line: string;
-  tipoContrato: "Obra" | "Interventoría";
+  tipoContrato: "Obra" | "Interventoría" | "Consultoría";
   responsible: string;
   status: ProjectStatus;
   progress: number;

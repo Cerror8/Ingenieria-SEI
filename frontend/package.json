@@ -9,9 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "backend": "npm --prefix backend run dev",
-    "db:up": "docker compose -f database/docker-compose.yml up -d",
-    "db:down": "docker compose -f database/docker-compose.yml down"
+    "import:apus": "node scripts/importar-apus-invias.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",
@@ -19,6 +17,8 @@
     "@vercel/blob": "^2.9.0",
     "jspdf": "^3.0.4",
     "lucide-react": "^1.68.0",
+    "mammoth": "^1.13.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.5",

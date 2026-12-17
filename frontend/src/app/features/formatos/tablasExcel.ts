@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx-js-style";
 import type { NuevaValorTabla } from "../../api/client";
+import { normalizarEtiqueta } from "./normalizarEtiqueta";
 
 const MAX_COLUMNAS = 60;
 const MAX_FILAS = 1500;
@@ -13,15 +14,6 @@ const PALABRA_CABECERA =
 
 const recortar = (texto: string) =>
   texto.length > MAX_LARGO_CELDA ? `${texto.slice(0, MAX_LARGO_CELDA - 1)}…` : texto;
-
-export function normalizarEtiqueta(texto: string): string {
-  return texto
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-zA-Z0-9]+/g, " ")
-    .trim()
-    .toLowerCase();
-}
 
 function textoCelda(hoja: XLSX.WorkSheet, fila: number, columna: number): string {
   const celda = hoja[XLSX.utils.encode_cell({ r: fila, c: columna })] as

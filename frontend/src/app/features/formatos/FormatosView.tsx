@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ClipboardList,
   Download,
@@ -23,13 +23,14 @@ import {
 import { useAuth } from "../../auth/AuthProvider";
 import { SectionHero } from "../../components/SectionHero";
 import { CargandoModule, ErrorModule } from "../../components/DataState";
-import { AnalizarValorModal } from "./AnalizarValorModal";
-import { ValorPreviewModal } from "./ValorPreviewModal";
-import { normalizarEtiqueta } from "./tablasExcel";
+import { normalizarEtiqueta } from "./normalizarEtiqueta";
+
+const AnalizarValorModal = lazy(() => import("./AnalizarValorModal").then((m) => ({ default: m.AnalizarValorModal })));
+const ValorPreviewModal = lazy(() => import("./ValorPreviewModal").then((m) => ({ default: m.ValorPreviewModal })));
 
 const TIPOS_VALOR = ["Presupuesto", "APU", "EDT", "Cronograma", "Otro"];
 
-const sePuedeAnalizar = (nombre: string) => /\.(xlsx|xls|csv)$/i.test(nombre);
+const sePuedeAnalizar = (nombre: string) => /\.(xlsx|xls|csv|pdf|docx)$/i.test(nombre);
 
 const TAMANO_LEGIBLE = (bytes: number) => {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -310,7 +311,6 @@ export function FormatosView() {
 
       {modalValor && (
         <ModalValor
-          valores={valores}
           onCerrar={() => setModalValor(false)}
           onListo={(mensaje) => {
             setModalValor(false);
@@ -322,7 +322,6 @@ export function FormatosView() {
 
       {valorEditar && (
         <ModalValor
-          valores={valores}
           valor={valorEditar}
           onCerrar={() => setValorEditar(null)}
           onListo={(mensaje) => {
@@ -346,18 +345,22 @@ export function FormatosView() {
       )}
 
       {valorPreview && (
-        <ValorPreviewModal valor={valorPreview} onCerrar={() => setValorPreview(null)} />
+        <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-black/30 text-sm text-white">Cargando vista previa…</div>}>
+          <ValorPreviewModal valor={valorPreview} onCerrar={() => setValorPreview(null)} />
+        </Suspense>
       )}
 
       {valorAnalisis && (
-        <AnalizarValorModal
-          valor={valorAnalisis}
-          onCerrar={() => {
-            setValorAnalisis(null);
-            void cargar();
-          }}
-          onCambio={() => void cargar()}
-        />
+        <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-black/30 text-sm text-white">Cargando herramientas de análisis…</div>}>
+          <AnalizarValorModal
+            valor={valorAnalisis}
+            onCerrar={() => {
+              setValorAnalisis(null);
+              void cargar();
+            }}
+            onCambio={() => void cargar()}
+          />
+        </Suspense>
       )}
 
       {formatoEditar && (
@@ -413,12 +416,10 @@ const INPUT =
   "w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800 outline-none transition-colors focus:border-[#C2410C] focus:ring-2 focus:ring-[#C2410C]/20";
 
 function ModalValor({
-  valores,
   valor,
   onCerrar,
   onListo,
 }: {
-  valores: ValorReferenciaApi[];
   valor?: ValorReferenciaApi;
   onCerrar: () => void;
   onListo: (mensaje: string) => void;

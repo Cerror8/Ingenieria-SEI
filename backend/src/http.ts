@@ -13,7 +13,7 @@ export const ah =
     fn(req, res).catch(next);
   };
 
-export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
+export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction) {
   if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
   if (err instanceof ZodError)
     return res.status(400).json({ error: "Datos inválidos", detalles: err.flatten().fieldErrors });
@@ -26,6 +26,6 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
   if (e.code === "23514")
     return res.status(400).json({ error: "Un valor no cumple las reglas del negocio." });
 
-  console.error(err);
+  console.error(`[API 500] ${req.method} ${req.originalUrl}`, err);
   res.status(500).json({ error: "Error interno" });
 }

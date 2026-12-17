@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from "./auth/AuthProvider";
 import { LoginView } from "./features/auth/LoginView";
 import { RegistroView } from "./features/auth/RegistroView";
 import { AppShell } from "./layout/AppShell";
+import { CompartidoPublicoView } from "./features/documentos/CompartidoPublicoView";
 
 function PantallaCarga() {
   return (
@@ -54,6 +55,7 @@ export default function App() {
             }
           />
           <Route path="/" element={<RutaPrivada />} />
+          <Route path="/compartido/:token" element={<CompartidoPublicoView />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AuthProvider>

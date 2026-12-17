@@ -1,10 +1,10 @@
 import { pool, type Db } from "../db.js";
+import { TIPOS_CONTRATO, type TipoContrato } from "../proyectos/tipoContrato.js";
 import { estructuraPorId } from "./estructura.js";
 
 type Consulta = typeof pool | Db;
 
-export const TIPOS_CONTRATO = ["Obra", "Interventoría"] as const;
-export type TipoContrato = (typeof TIPOS_CONTRATO)[number];
+export { TIPOS_CONTRATO, type TipoContrato };
 
 type TipoActividad = "Actividad" | "Documento" | "Acta";
 
@@ -227,6 +227,7 @@ const PLANTILLA_OBRA: FasePlantilla[] = [
   {
     ...FASE_1_2,
     actividades: [
+      { clave: "obra-f1-ppto-contractual", nombre: "Ppto contractual", tipo: "Documento", descripcion: "Presupuesto contractual aprobado que define los valores base del contrato; cargar el documento para extraer sus ítems y cantidades.", carpeta: "presupuesto" },
       { clave: "obra-f1-presupuesto", nombre: "Presupuesto con APUs iniciales y cantidades de obra", tipo: "Documento", descripcion: "Presupuesto firmado con APUs iniciales y cantidades de obra para revisión.", carpeta: "presupuesto" },
       { clave: "obra-f1-presupuesto-ejecucion", nombre: "Presupuesto de ejecución", tipo: "Documento", descripcion: "Presupuesto de ejecución del contrato.", carpeta: "presupuesto" },
       { clave: "obra-f1-disenos", nombre: "Diseños iniciales", tipo: "Documento", descripcion: "Diseños iniciales entregados por la entidad.", carpeta: "tecnica" },
@@ -341,6 +342,7 @@ const PLANTILLA_INTERVENTORIA: FasePlantilla[] = [
   {
     ...FASE_1_2,
     actividades: [
+      { clave: "int-f1-ppto-contractual", nombre: "Ppto contractual", tipo: "Documento", descripcion: "Presupuesto contractual de obra aprobado que define los valores base; cargar el documento para extraer sus ítems y cantidades.", carpeta: "presupuesto" },
       { clave: "int-f1-solicitud-contrato", nombre: "Solicitud del contrato de obra a la entidad", descripcion: "Solicitud formal del contrato de obra y sus anexos.", requiereDocumento: true, carpeta: "comunicaciones" },
       { clave: "int-f1-contrato", nombre: "Contrato de obra", tipo: "Documento", descripcion: "Revisa a obra: contrato y anexos entregados por la entidad.", carpeta: "legalizacion" },
       { clave: "int-f1-solicitud-presupuesto", nombre: "Solicitud de presupuesto con APUs iniciales", descripcion: "Solicitud del presupuesto firmado, APUs iniciales y cantidades de obra para revisión.", requiereDocumento: true, carpeta: "comunicaciones" },

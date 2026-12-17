@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  FileText, FolderOpen, FolderKanban, Activity, ChevronRight,
+  FileText, FolderKanban, ChevronRight,
   Download, Eye, Edit2, ArrowLeft, X, Upload,
   Clock, Sliders, Archive, FileUp, ListChecks
 } from "lucide-react";
@@ -179,6 +179,18 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
     return (GANTT_MONTHS[Number(mes) - 1] ?? mes).slice(0, 3) + " " + (anio ?? "").slice(2);
   };
   const puntosCurva = curvaS?.puntos ?? [];
+  const resumenCurva = curvaS?.resumen;
+  const presupuestoCurva = Number(project.budget) || 0;
+  const valorProgramadoHoy = resumenCurva?.valorProgramadoHoy
+    ?? Math.round(presupuestoCurva * (Number(resumenCurva?.avanceProgramadoHoy) || 0) / 100);
+  const valorEjecutadoHoy = resumenCurva?.valorEjecutadoHoy
+    ?? Math.round(presupuestoCurva * (Number(project.budgetExecuted) || 0) / 100);
+  const valorGanadoHoy = resumenCurva?.valorGanadoHoy
+    ?? Math.round(presupuestoCurva * (Number(project.progress) || 0) / 100);
+  const diferenciaValorGanado = resumenCurva?.diferenciaValorGanado
+    ?? valorGanadoHoy - valorProgramadoHoy;
+  const diferenciaNeutral = resumenCurva?.diferenciaNeutral
+    ?? Math.max(1, Math.round(presupuestoCurva * 0.01));
 
   return (
     <div className="space-y-4">
@@ -364,11 +376,11 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                     </div>
                     <div>
                       <p className="mb-1 text-xs font-semibold text-gray-700">
-                        Ejecución presupuestal
+                        Curva S presupuestal · valores COP
                         <span className="ml-2 font-normal text-slate-400">
-                          Prog. {curvaS.resumen.ejecucionProgramadaHoy}% · Real {curvaS.resumen.ejecucionRealHoy}% ·{" "}
-                          <span className={curvaS.resumen.desviacionEjecucion >= 0 ? "text-emerald-600" : "text-red-600"}>
-                            {conSigno(curvaS.resumen.desviacionEjecucion)} pp
+                          Programado {fmt(valorProgramadoHoy)} · Ejecutado {fmt(valorEjecutadoHoy)} · Valor ganado {fmt(valorGanadoHoy)} · Diferencia{" "}
+                          <span className={Math.abs(diferenciaValorGanado) <= diferenciaNeutral ? "text-amber-600" : diferenciaValorGanado > 0 ? "text-emerald-600" : "text-red-600"}>
+                            {fmt(diferenciaValorGanado)}
                           </span>
                         </span>
                       </p>
@@ -376,11 +388,12 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                         <LineChart data={puntosCurva} margin={{ top: 6, right: 12, left: -18, bottom: 0 }}>
                           <CartesianGrid key="grid" strokeDasharray="3 3" stroke={gridChart} />
                           <XAxis key="xaxis" dataKey="fecha" tick={{ fontSize: 10, fill: ejeChart }} tickFormatter={etiquetaCurva} interval="preserveStartEnd" minTickGap={18} />
-                          <YAxis key="yaxis" tick={{ fontSize: 10, fill: ejeChart }} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} />
-                          <Tooltip key="tooltip" labelFormatter={etiquetaCurva} formatter={(v: number, nombre: string) => [v == null ? "—" : `${v}%`, nombre]} contentStyle={estiloTooltipCompacto} />
+                          <YAxis key="yaxis" tick={{ fontSize: 10, fill: ejeChart }} tickFormatter={(v: number) => fmt(v)} width={78} />
+                          <Tooltip key="tooltip" labelFormatter={etiquetaCurva} formatter={(v: number, nombre: string) => [v == null ? "—" : fmt(v), nombre]} contentStyle={estiloTooltipCompacto} />
                           <Legend key="legend" iconType="plainline" wrapperStyle={{ fontSize: 11 }} />
-                          <Line key="programado" type="monotone" dataKey="ejecucionProgramada" name="Programado" stroke={chartColor(2)} strokeDasharray="6 4" strokeWidth={2} dot={false} />
-                          <Line key="real" type="monotone" dataKey="ejecucionReal" name="Real" stroke={chartColor(3)} strokeWidth={2.5} dot={puntosCurva.length <= 14 ? { r: 2.5 } : false} connectNulls={false} />
+                          <Line key="programado" type="monotone" dataKey="valorProgramado" name="Programado" stroke={chartColor(0)} strokeDasharray="6 4" strokeWidth={2} dot={false} />
+                          <Line key="ejecutado" type="monotone" dataKey="valorEjecutado" name="Ejecutado · actas parciales" stroke={chartColor(2)} strokeWidth={2} dot={false} connectNulls={false} />
+                          <Line key="ganado" type="monotone" dataKey="valorGanado" name="Valor ganado · avance físico" stroke={chartColor(1)} strokeWidth={2.5} dot={puntosCurva.length <= 14 ? { r: 2.5 } : false} connectNulls={false} />
                         </LineChart>
                       </ResponsiveContainer>
                     </div>

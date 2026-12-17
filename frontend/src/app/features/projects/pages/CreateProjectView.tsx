@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { ArrowLeft, Save } from "lucide-react";
-import { api, fechaCorta, type EstructuraApi, type ProyectoApi } from "../../../api/client";
+import { api, fechaCorta, type ProyectoApi, type TipoContrato } from "../../../api/client";
 import { useAuth } from "../../../auth/AuthProvider";
 import { CargandoModule, ErrorModule } from "../../../components/DataState";
 import { Crumb } from "../../../components/shared";
@@ -22,7 +22,9 @@ const FORM_INICIAL = {
 };
 type Campo = keyof typeof FORM_INICIAL;
 const PREFIJOS = ["OBR", "INT", "CON"];
-const LINEAS_PROYECTO = ["Obra", "Interventoría", "Consultoría"];
+const estructuraPredeterminada = (tipo: TipoContrato) => tipo === "Obra"
+  ? "construccion"
+  : tipo === "Interventor\u00eda" ? "interventoria-obra" : "consultoria-contrato";
 const inputCls = "w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#F39200] focus:outline-none focus:ring-4 focus:ring-[#F39200]/15 disabled:opacity-60 read-only:bg-gray-100";
 const labelCls = "mb-1.5 block sei-label text-slate-500";
 
@@ -96,7 +98,7 @@ function ProjectForm({ onBack, onSave, proyectoId }: Props) {
   };
 
   // Los proyectos antiguos pueden conservar campos contractuales aún no registrados.
-  const contractualObligatorio = (campo: "nombreCorto" | "numeroContrato" | "entidadContratante" | "entidadContratista" | "fechaAsignacion" | "fechaInicio" | "fechaFin") =>
+  const contractualObligatorio = (campo: "numeroContrato" | "entidadContratante" | "entidadContratista" | "fechaAsignacion" | "fechaInicio" | "fechaFin") =>
     !editando || Boolean(original?.[campo]);
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
@@ -108,10 +110,10 @@ function ProjectForm({ onBack, onSave, proyectoId }: Props) {
     }
     const e: Partial<Record<Campo, string>> = {};
     const requeridos: [Campo, string][] = [
-      ["nombre", "Ingrese el nombre del proyecto."], ["linea", "Ingrese la línea / área del proyecto."],
+      ["nombre", "Ingrese el nombre del proyecto."], ["tipoContrato", "Seleccione el tipo de contrato."],
       ["estado", "Seleccione el estado del proyecto."],
     ];
-    const contractuales = ["nombreCorto", "numeroContrato", "entidadContratante", "entidadContratista", "fechaAsignacion", "fechaInicio", "fechaFin"] as const;
+    const contractuales = ["numeroContrato", "entidadContratante", "entidadContratista", "fechaAsignacion", "fechaInicio", "fechaFin"] as const;
     contractuales.forEach(campo => {
       if (contractualObligatorio(campo)) requeridos.push([campo, "Este campo es obligatorio."]);
     });
@@ -131,11 +133,9 @@ function ProjectForm({ onBack, onSave, proyectoId }: Props) {
     if (form.fechaInicio && form.fechaFin && form.fechaFin < form.fechaInicio) {
       e.fechaFin = "La fecha de finalización debe ser igual o posterior a la fecha de inicio.";
     }
-    for (const campo of ["presupuesto", "avance", "ejecucionPct"] as const) {
+    for (const campo of ["presupuesto"] as const) {
       const valor = Number(form[campo]);
-      if (!form[campo].trim() || !Number.isFinite(valor) || valor < 0 || (campo !== "presupuesto" && valor > 100)) {
-        e[campo] = campo === "presupuesto" ? "Ingrese un valor válido mayor o igual a cero." : "Ingrese un porcentaje entre 0 y 100.";
-      }
+      if (!form[campo].trim() || !Number.isFinite(valor) || valor < 0) e[campo] = "Ingrese un valor v?lido mayor o igual a cero.";
     }
     setErrors(e);
     if (Object.keys(e).length) {
@@ -149,15 +149,16 @@ function ProjectForm({ onBack, onSave, proyectoId }: Props) {
     setGuardando(true);
     setErrorGuardado(null);
     try {
+      const tipoContrato = form.tipoContrato as TipoContrato;
+      const mismaTipoContrato = original?.tipoContrato === tipoContrato;
       const base = {
-        nombre: form.nombre.trim(), nombreCorto: form.nombreCorto.trim(), numeroContrato: form.numeroContrato.trim(),
-        organizadores: form.organizadores.trim(), entidadContratante: form.entidadContratante.trim(),
-        entidadContratista: form.entidadContratista.trim(), linea: form.linea.trim(),
-        tipoContrato: form.tipoContrato as "Obra" | "Interventoría",
-        dependencia: form.dependencia.trim(), responsable: form.responsable.trim(),
-        liderId: form.liderId || null, estructura: form.estructura || null, objetivo: form.objetivo.trim(),
+        nombre: form.nombre.trim(), nombreCorto: original?.nombreCorto || form.nombre.trim(), numeroContrato: form.numeroContrato.trim(),
+        organizadores: original?.organizadores ?? "", entidadContratante: form.entidadContratante.trim(),
+        entidadContratista: form.entidadContratista.trim(), linea: tipoContrato, tipoContrato,
+        dependencia: form.dependencia.trim(), responsable: original?.responsable || "Sin asignar",
+        liderId: form.liderId || null, estructura: mismaTipoContrato && original?.estructura ? original.estructura : (form.estructura || estructuraPredeterminada(tipoContrato)), objetivo: form.objetivo.trim(),
         presupuesto: Number(form.presupuesto), estado: form.estado as ProjectStatus,
-        avance: Number(form.avance), ejecucionPct: Number(form.ejecucionPct),
+        avance: original?.avance ?? 0, ejecucionPct: original?.ejecucionPct ?? 0,
       };
       // Las fechas vacías se omiten para no invalidar proyectos antiguos al completarlos.
       const fechas = {
@@ -246,7 +247,6 @@ function ProjectForm({ onBack, onSave, proyectoId }: Props) {
               )}
               {campo("numeroContrato", "Número de contrato", { required: contractualObligatorio("numeroContrato") })}
               {campo("nombre", "Nombre del proyecto", { required: true })}
-              {campo("nombreCorto", "Nombre corto (abreviatura / identificador coloquial)", { required: contractualObligatorio("nombreCorto") })}
               {campo("entidadContratante", "Entidad contratante", { required: contractualObligatorio("entidadContratante") })}
               {campo("entidadContratista", "Entidad contratista", { required: contractualObligatorio("entidadContratista") })}
               <div className="sm:col-span-2">
@@ -259,29 +259,15 @@ function ProjectForm({ onBack, onSave, proyectoId }: Props) {
           <fieldset disabled={guardando} className="min-w-0 rounded-lg border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6">
             <legend className="px-1 text-base font-bold text-gray-900">Organización</legend>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {campo("organizadores", "Organizadores (opcional)", { placeholder: "Texto libre" })}
-              <div>
-                <label htmlFor="proyecto-linea" className={labelCls}>Línea / área del proyecto *</label>
-                <select {...atributos("linea")} onChange={e => upd("linea", e.target.value)}>
-                  <option value="">Selecciona una línea</option>
-                  {LINEAS_PROYECTO.map(linea => <option key={linea} value={linea}>{linea}</option>)}
-                  {form.linea && !LINEAS_PROYECTO.includes(form.linea) && (
-                    <option value={form.linea}>Línea actual ({form.linea})</option>
-                  )}
+              <div className="sm:col-span-2">
+                <label htmlFor="proyecto-tipoContrato" className={labelCls}>Tipo de contrato *</label>
+                <select {...atributos("tipoContrato")} required onChange={e => { const tipo = e.target.value as TipoContrato; upd("tipoContrato", tipo); if (!editando || original?.tipoContrato !== tipo) upd("estructura", estructuraPredeterminada(tipo)); }}>
+                  {(["Obra", "Interventor\u00eda", "Consultor\u00eda"] as TipoContrato[]).map(tipo => <option key={tipo} value={tipo}>{tipo}</option>)}
                 </select>
-              </div>
-              <div>
-                <label htmlFor="proyecto-tipoContrato" className={labelCls}>Tipo de contrato</label>
-                <select {...atributos("tipoContrato")} onChange={e => upd("tipoContrato", e.target.value)}>
-                  <option value="Interventoría">Interventoría</option>
-                  <option value="Obra">Obra</option>
-                </select>
-                <p className="mt-1 text-xs text-gray-500">
-                  Define el checklist EDT, los documentos obligatorios y los tableros de fase del proyecto.
-                </p>
+                <p className="mt-1 text-xs text-gray-500">Define las fases EDT, documentos y plantilla de carpetas del proyecto.</p>
+                {errorCampo("tipoContrato")}
               </div>
               {campo("dependencia", "Área responsable")}
-              {campo("responsable", "Responsable")}
               <div>
                 <label htmlFor="proyecto-liderId" className={labelCls}>Líder del proyecto</label>
                 <select {...atributos("liderId")} onChange={e => upd("liderId", e.target.value)}>
@@ -316,8 +302,6 @@ function ProjectForm({ onBack, onSave, proyectoId }: Props) {
                 </select>
                 {errorCampo("estado")}
               </div>
-              {campo("avance", "Avance técnico (%)", { type: "number", min: 0, max: 100, step: "any", required: true })}
-              {campo("ejecucionPct", "Ejecución presupuestal (%)", { type: "number", min: 0, max: 100, step: "any", required: true })}
             </div>
             {editando && original && (
               <dl className="mt-5 grid grid-cols-1 gap-3 border-t border-gray-100 pt-4 text-sm sm:grid-cols-2">

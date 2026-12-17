@@ -14,7 +14,7 @@ import {
   numeroDocumentoSchema,
 } from "../documentos/modelos.js";
 import { ah, HttpError } from "../http.js";
-import { archivoDirectoSchema, servirArchivo } from "../lib/almacen.js";
+import { servirArchivo } from "../lib/almacen.js";
 import { carpetaSubidas } from "../lib/carpetas.js";
 
 const CARPETA = carpetaSubidas();

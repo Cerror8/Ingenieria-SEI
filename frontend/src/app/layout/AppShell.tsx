@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Menu } from "lucide-react";
 import type { ViewType } from "../types";
 import { Crumb } from "../components/shared";
@@ -8,20 +8,24 @@ import { useTema } from "../lib/tema";
 import { Sidebar } from "./Sidebar";
 import { ProfileMenu } from "./ProfileMenu";
 import { NotificationsMenu } from "./NotificationsMenu";
-import { DashboardView } from "../features/dashboard/DashboardView";
-import { TablerosView } from "../features/tableros/TablerosView";
-import { MiTableroView } from "../features/mi-tablero/MiTableroView";
-import { ProjectsListView } from "../features/projects/pages/ProjectsListView";
-import { CreateProjectView } from "../features/projects/pages/CreateProjectView";
-import { ProjectDetailView } from "../features/projects/pages/ProjectDetailView";
-import { AntecedentesView } from "../features/antecedentes/AntecedentesView";
-import { InformesView } from "../features/informes/InformesView";
-import { SeguimientoView } from "../features/seguimiento/SeguimientoView";
-import { DocumentosView } from "../features/documentos/DocumentosView";
-import { CalendarView } from "../features/calendario/CalendarView";
-import { FormatosView } from "../features/formatos/FormatosView";
-import { ProfileView } from "../features/perfil/ProfileView";
-import { UsuariosView } from "../features/usuarios/UsuariosView";
+import { ProjectDetailBoundary } from "../components/ProjectDetailBoundary";
+import { CargandoModule } from "../components/DataState";
+
+const DashboardView = lazy(() => import("../features/dashboard/DashboardView").then((m) => ({ default: m.DashboardView })));
+const TablerosView = lazy(() => import("../features/tableros/TablerosView").then((m) => ({ default: m.TablerosView })));
+const MiTableroView = lazy(() => import("../features/mi-tablero/MiTableroView").then((m) => ({ default: m.MiTableroView })));
+const ProjectsListView = lazy(() => import("../features/projects/pages/ProjectsListView").then((m) => ({ default: m.ProjectsListView })));
+const CreateProjectView = lazy(() => import("../features/projects/pages/CreateProjectView").then((m) => ({ default: m.CreateProjectView })));
+const ProjectDetailView = lazy(() => import("../features/projects/pages/ProjectDetailView").then((m) => ({ default: m.ProjectDetailView })));
+const AntecedentesView = lazy(() => import("../features/antecedentes/AntecedentesView").then((m) => ({ default: m.AntecedentesView })));
+const InformesView = lazy(() => import("../features/informes/InformesView").then((m) => ({ default: m.InformesView })));
+const SeguimientoView = lazy(() => import("../features/seguimiento/SeguimientoView").then((m) => ({ default: m.SeguimientoView })));
+const PresupuestosView = lazy(() => import("../features/projects/PresupuestosView").then((m) => ({ default: m.PresupuestosView })));
+const DocumentosView = lazy(() => import("../features/documentos/DocumentosView").then((m) => ({ default: m.DocumentosView })));
+const CalendarView = lazy(() => import("../features/calendario/CalendarView").then((m) => ({ default: m.CalendarView })));
+const FormatosView = lazy(() => import("../features/formatos/FormatosView").then((m) => ({ default: m.FormatosView })));
+const ProfileView = lazy(() => import("../features/perfil/ProfileView").then((m) => ({ default: m.ProfileView })));
+const UsuariosView = lazy(() => import("../features/usuarios/UsuariosView").then((m) => ({ default: m.UsuariosView })));
 
 const ETIQUETAS_VISTA: Record<string, string> = {
   dashboard: "Resumen proyectos",
@@ -32,6 +36,7 @@ const ETIQUETAS_VISTA: Record<string, string> = {
   informes: "Informes",
   documentos: "Documentos",
   seguimiento: "Seguimiento",
+  presupuesto: "Presupuesto",
   calendario: "Calendario",
   formatos: "Formatos",
   usuarios: "Usuarios",
@@ -143,6 +148,7 @@ export function AppShell() {
             key={view === "project-detail" ? `${view}-${selectedProjectId}-${projectTab}` : view}
             className="sei-vista"
           >
+            <Suspense fallback={<CargandoModule mensaje="Cargando módulo…" />}>
             {view === "dashboard" && (
             <DashboardView
               onProjectSelect={selectProject}
@@ -171,19 +177,21 @@ export function AppShell() {
             />
           )}
           {view === "project-detail" && selectedProjectId && (
-            <ProjectDetailView
-              key={`${selectedProjectId}-${projectTab}`}
-              projectId={selectedProjectId}
-              initialTab={projectTab}
-              onBack={() => setView("projects")}
-              onEdit={() => editProject(selectedProjectId)}
-              onShowToast={showToast}
-            />
+            <ProjectDetailBoundary key={`${selectedProjectId}-${projectTab}`}>
+              <ProjectDetailView
+                projectId={selectedProjectId}
+                initialTab={projectTab}
+                onBack={() => setView("projects")}
+                onEdit={() => editProject(selectedProjectId)}
+                onShowToast={showToast}
+              />
+            </ProjectDetailBoundary>
           )}
           {view === "antecedentes" && <AntecedentesView />}
           {view === "informes" && <InformesView />}
           {view === "documentos" && <DocumentosView />}
           {view === "seguimiento" && <SeguimientoView onSelectProject={selectProject} />}
+          {view === "presupuesto" && <PresupuestosView onSelectProject={(id) => selectProject(id, "presupuesto")} />}
           {view === "calendario" && <CalendarView />}
           {view === "formatos" && <FormatosView />}
           {view === "usuarios" && <UsuariosView onShowToast={showToast} />}
@@ -194,6 +202,7 @@ export function AppShell() {
               onCambiarTema={setTema}
             />
           )}
+            </Suspense>
           </div>
         </main>
       </div>

@@ -1,19 +1,9 @@
-import { useState, useEffect, useRef } from "react";
 import {
-  LayoutDashboard, Briefcase, BookOpen, FileText, FolderOpen,
-  Activity, ChevronRight, ChevronDown, ChevronUp,
-  Plus, Search, Download, Eye, Edit2, Bell, TrendingUp, TrendingDown,
-  AlertTriangle, CheckCircle, DollarSign, ArrowLeft, X, Upload,
-  Link2, MoreHorizontal, ChevronLeft, Filter, Tag, Paperclip,
-  Clock, BarChart2, Percent, Check, Trash2, Save, FileDown, Sliders, SquareKanban,
-  Users, ClipboardList
+  Activity, BookOpen, Briefcase, ClipboardList, DollarSign, FileText,
+  FolderOpen, LayoutDashboard, SquareKanban, Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import {
-  PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis,
-  CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area, Legend
-} from "recharts";
-import { ProjectStatus, IndicatorStatus } from "./types";
+import type { IndicatorStatus, ProjectStatus } from "./types";
 
 export const STATUS_CFG: Record<ProjectStatus, { bg: string; text: string; dot: string }> = {
   "En formulación": { bg: "bg-amber-50", text: "text-amber-700", dot: "bg-amber-400" },
@@ -73,6 +63,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     children: [
       { id: "projects",     label: "Ver proyectos", icon: Briefcase  },
       { id: "seguimiento",  label: "Seguimiento",   icon: Activity   },
+      { id: "presupuesto", label: "Presupuesto",   icon: DollarSign },
       ...(ANTECEDENTES_VISIBLE
         ? [{ id: "antecedentes", label: "Antecedentes", icon: BookOpen }]
         : []),

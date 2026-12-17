@@ -8,6 +8,7 @@
     "lint": "npm --prefix frontend run lint",
     "typecheck": "npm --prefix frontend run typecheck",
     "backend": "npm --prefix backend run dev",
+    "nvidia:gateway": "node tools/nvidia-gateway/server.mjs",
     "backend:install": "npm --prefix backend install",
     "db:up": "docker compose -f database/docker-compose.yml up -d",
     "db:down": "docker compose -f database/docker-compose.yml down",

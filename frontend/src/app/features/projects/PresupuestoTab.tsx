@@ -15,12 +15,15 @@ import {
   fechaCorta,
   type CategoriaValorProyecto,
   type ColumnaTablaApi,
+  type LineaPresupuestoApi,
   type ProyectoValorApi,
   type ResumenValoresProyectoApi,
   type ValorReferenciaApi,
   type ValorTablaApi,
 } from "../../api/client";
 import { fmt } from "../../lib/format";
+import { PresupuestoContractual } from "./PresupuestoContractual";
+import { ContabilidadObra } from "./ContabilidadObra";
 import type { Desembolso, Project } from "../../types";
 
 const HOY = new Date().toISOString().slice(0, 10);
@@ -48,6 +51,7 @@ export function PresupuestoTab({
   const [mostrarDesembolso, setMostrarDesembolso] = useState(false);
   const [eliminando, setEliminando] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lineaMovimiento, setLineaMovimiento] = useState<LineaPresupuestoApi | null>(null);
 
   const negociacion = proyecto.budgetNegotiation || proyecto.budget;
   const ejecucion = proyecto.budgetExecution || proyecto.budget;
@@ -100,7 +104,7 @@ export function PresupuestoTab({
           { label: "Presupuesto de negociación", valor: negociacion, tc: "text-gray-900", bg: "bg-gray-50" },
           { label: "Presupuesto de ejecución", valor: ejecucion, tc: "text-orange-700", bg: "bg-orange-50" },
           { label: "Presupuesto de alerta", valor: alerta, tc: alertaSuperada ? "text-red-700" : "text-amber-700", bg: alertaSuperada ? "bg-red-50" : "bg-amber-50" },
-          { label: "Valor total del contrato", valor: proyecto.budget, tc: "text-emerald-700", bg: "bg-emerald-50" },
+          { label: "Presupuesto contractual", valor: proyecto.budget, tc: "text-emerald-700", bg: "bg-emerald-50" },
         ].map((tarjeta) => (
           <div key={tarjeta.label} className={`${tarjeta.bg} rounded-lg border border-slate-200/80 p-3`}>
             <p className="sei-label text-slate-500">{tarjeta.label}</p>
@@ -150,6 +154,8 @@ export function PresupuestoTab({
         )}
       </div>
 
+      <PresupuestoContractual proyecto={proyecto} onRefresh={onRefresh} onShowToast={onShowToast} onRegistrarMovimiento={setLineaMovimiento} />
+      <ContabilidadObra proyecto={proyecto} onShowToast={onShowToast} lineaPresupuesto={lineaMovimiento} onCerrarMovimientoVinculado={() => setLineaMovimiento(null)} />
       <OtrosValores proyecto={proyecto} onShowToast={onShowToast} />
 
       <div className="overflow-hidden rounded-lg border border-slate-200/80">

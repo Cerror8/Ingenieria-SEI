@@ -162,9 +162,11 @@ BEGIN
     SELECT 1 FROM pg_constraint
      WHERE conrelid = 'proyectos'::regclass
        AND conname = 'proyectos_tipo_contrato_check'
+       AND pg_get_constraintdef(oid) LIKE '%Consultoría%'
   ) THEN
+    ALTER TABLE proyectos DROP CONSTRAINT IF EXISTS proyectos_tipo_contrato_check;
     ALTER TABLE proyectos ADD CONSTRAINT proyectos_tipo_contrato_check
-      CHECK (tipo_contrato IN ('Obra', 'Interventoría'));
+      CHECK (tipo_contrato IN ('Obra', 'Interventoría', 'Consultoría'));
   END IF;
 END $$;
 
@@ -750,3 +752,141 @@ CREATE INDEX IF NOT EXISTS ix_personal_archivos_carpeta
   ON personal_archivos (carpeta_id);
 CREATE INDEX IF NOT EXISTS ix_personal_archivos_usuario
   ON personal_archivos (usuario_id);
+
+-- ---------------------------------------------------------------------
+-- Presupuesto contractual extensible, recursos APU y movimientos contables
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS proyecto_presupuesto_lineas (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  proyecto_id TEXT NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
+  padre_id UUID REFERENCES proyecto_presupuesto_lineas(id) ON DELETE CASCADE,
+  edt_actividad_id UUID REFERENCES edt_actividades(id) ON DELETE SET NULL,
+  codigo TEXT NOT NULL DEFAULT '',
+  codigo_edt TEXT NOT NULL DEFAULT '',
+  descripcion TEXT NOT NULL,
+  unidad TEXT NOT NULL DEFAULT '',
+  cantidad NUMERIC(16, 4) NOT NULL DEFAULT 0 CHECK (cantidad >= 0),
+  valor_unitario BIGINT NOT NULL DEFAULT 0 CHECK (valor_unitario >= 0),
+  valor_total BIGINT GENERATED ALWAYS AS ((cantidad * valor_unitario)::bigint) STORED,
+  clase TEXT NOT NULL DEFAULT 'Item'
+    CHECK (clase IN ('Actividad EDT', 'Item', 'Indirecto', 'Otro')),
+  categoria TEXT NOT NULL DEFAULT '',
+  codigo_apu TEXT NOT NULL DEFAULT '',
+  region_apu TEXT NOT NULL DEFAULT '',
+  fuente TEXT NOT NULL DEFAULT 'Manual',
+  posicion INTEGER NOT NULL DEFAULT 0,
+  creado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
+  actualizado_en TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_presupuesto_lineas_proyecto
+  ON proyecto_presupuesto_lineas (proyecto_id, posicion, codigo);
+CREATE INDEX IF NOT EXISTS ix_presupuesto_lineas_apu
+  ON proyecto_presupuesto_lineas (region_apu, codigo_apu) WHERE codigo_apu <> '';
+ALTER TABLE proyecto_presupuesto_lineas ADD COLUMN IF NOT EXISTS edt_actividad_id UUID REFERENCES edt_actividades(id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS catalogo_apu (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  region TEXT NOT NULL,
+  codigo TEXT NOT NULL,
+  descripcion TEXT NOT NULL,
+  unidad TEXT NOT NULL DEFAULT '',
+  valor_unitario BIGINT NOT NULL DEFAULT 0 CHECK (valor_unitario >= 0),
+  publicacion TEXT NOT NULL DEFAULT '',
+  archivo_fuente TEXT NOT NULL DEFAULT '',
+  hoja_fuente TEXT NOT NULL DEFAULT '',
+  actualizado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (region, codigo, publicacion)
+);
+
+CREATE TABLE IF NOT EXISTS catalogo_apu_recursos (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  apu_id UUID NOT NULL REFERENCES catalogo_apu(id) ON DELETE CASCADE,
+  tipo TEXT NOT NULL CHECK (tipo IN ('Equipo', 'Mano de obra', 'Material', 'Transporte')),
+  codigo TEXT NOT NULL DEFAULT '',
+  descripcion TEXT NOT NULL,
+  unidad TEXT NOT NULL DEFAULT '',
+  rendimiento NUMERIC(16, 6) NOT NULL DEFAULT 0 CHECK (rendimiento >= 0),
+  valor_unitario BIGINT NOT NULL DEFAULT 0 CHECK (valor_unitario >= 0),
+  valor_total BIGINT GENERATED ALWAYS AS ((rendimiento * valor_unitario)::bigint) STORED,
+  categoria TEXT NOT NULL DEFAULT '',
+  posicion INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_catalogo_apu_recursos
+  ON catalogo_apu_recursos (apu_id, tipo, posicion);
+
+CREATE TABLE IF NOT EXISTS proyecto_presupuesto_linea_apus (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  linea_id UUID NOT NULL REFERENCES proyecto_presupuesto_lineas(id) ON DELETE CASCADE,
+  apu_id UUID REFERENCES catalogo_apu(id) ON DELETE SET NULL,
+  secuencia SMALLINT NOT NULL CHECK (secuencia BETWEEN 1 AND 4),
+  codigo TEXT NOT NULL,
+  region TEXT NOT NULL,
+  publicacion TEXT NOT NULL,
+  descripcion TEXT NOT NULL,
+  unidad TEXT NOT NULL DEFAULT '',
+  valor_unitario BIGINT NOT NULL CHECK (valor_unitario >= 0),
+  UNIQUE (linea_id, secuencia)
+);
+CREATE INDEX IF NOT EXISTS ix_presupuesto_linea_apus_linea
+  ON proyecto_presupuesto_linea_apus (linea_id, secuencia);
+
+CREATE TABLE IF NOT EXISTS proyecto_presupuesto_recursos (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  linea_id UUID NOT NULL REFERENCES proyecto_presupuesto_lineas(id) ON DELETE CASCADE,
+  componente_apu_id UUID REFERENCES proyecto_presupuesto_linea_apus(id) ON DELETE CASCADE,
+  tipo TEXT NOT NULL CHECK (tipo IN ('Equipo', 'Mano de obra', 'Material', 'Transporte')),
+  codigo TEXT NOT NULL DEFAULT '',
+  descripcion TEXT NOT NULL,
+  unidad TEXT NOT NULL DEFAULT '',
+  rendimiento NUMERIC(16, 6) NOT NULL DEFAULT 0 CHECK (rendimiento >= 0),
+  valor_unitario BIGINT NOT NULL DEFAULT 0 CHECK (valor_unitario >= 0),
+  valor_total BIGINT GENERATED ALWAYS AS ((rendimiento * valor_unitario)::bigint) STORED,
+  categoria TEXT NOT NULL DEFAULT '',
+  creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE proyecto_presupuesto_recursos ADD COLUMN IF NOT EXISTS componente_apu_id UUID REFERENCES proyecto_presupuesto_linea_apus(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS ix_presupuesto_recursos_linea
+  ON proyecto_presupuesto_recursos (linea_id, tipo);
+
+CREATE TABLE IF NOT EXISTS proyecto_presupuesto_movimientos (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  proyecto_id TEXT NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
+  fecha DATE NOT NULL,
+  clasificacion TEXT NOT NULL DEFAULT '',
+  tercero TEXT NOT NULL DEFAULT '',
+  actividad TEXT NOT NULL DEFAULT '',
+  descripcion TEXT NOT NULL,
+  tipo TEXT NOT NULL CHECK (tipo IN ('Ingreso', 'Egreso')),
+  valor BIGINT NOT NULL CHECK (valor >= 0),
+  valor_firmado BIGINT GENERATED ALWAYS AS
+    (CASE WHEN tipo = 'Ingreso' THEN valor ELSE -valor END) STORED,
+  factura_electronica BOOLEAN NOT NULL DEFAULT false,
+  codigo_factura TEXT NOT NULL DEFAULT '',
+  observaciones TEXT NOT NULL DEFAULT '',
+  ingresos BIGINT NOT NULL DEFAULT 0 CHECK (ingresos >= 0),
+  egresos BIGINT NOT NULL DEFAULT 0 CHECK (egresos >= 0),
+  deudas BIGINT NOT NULL DEFAULT 0 CHECK (deudas >= 0),
+  es_prestamo BOOLEAN NOT NULL DEFAULT false,
+  cargo TEXT NOT NULL DEFAULT '',
+  periodo TEXT NOT NULL DEFAULT '',
+  descripcion_laboral TEXT NOT NULL DEFAULT '',
+  fecha_inicio DATE,
+  fecha_fin DATE,
+  pago_extra BIGINT NOT NULL DEFAULT 0 CHECK (pago_extra >= 0),
+  linea_presupuesto_id UUID REFERENCES proyecto_presupuesto_lineas(id) ON DELETE SET NULL,
+  creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE proyecto_presupuesto_movimientos ADD COLUMN IF NOT EXISTS ingresos BIGINT NOT NULL DEFAULT 0 CHECK (ingresos >= 0);
+ALTER TABLE proyecto_presupuesto_movimientos ADD COLUMN IF NOT EXISTS egresos BIGINT NOT NULL DEFAULT 0 CHECK (egresos >= 0);
+ALTER TABLE proyecto_presupuesto_movimientos ADD COLUMN IF NOT EXISTS deudas BIGINT NOT NULL DEFAULT 0 CHECK (deudas >= 0);
+ALTER TABLE proyecto_presupuesto_movimientos ADD COLUMN IF NOT EXISTS es_prestamo BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE proyecto_presupuesto_movimientos ADD COLUMN IF NOT EXISTS cargo TEXT NOT NULL DEFAULT '';
+ALTER TABLE proyecto_presupuesto_movimientos ADD COLUMN IF NOT EXISTS periodo TEXT NOT NULL DEFAULT '';
+ALTER TABLE proyecto_presupuesto_movimientos ADD COLUMN IF NOT EXISTS descripcion_laboral TEXT NOT NULL DEFAULT '';
+ALTER TABLE proyecto_presupuesto_movimientos ADD COLUMN IF NOT EXISTS fecha_inicio DATE;
+ALTER TABLE proyecto_presupuesto_movimientos ADD COLUMN IF NOT EXISTS fecha_fin DATE;
+ALTER TABLE proyecto_presupuesto_movimientos ADD COLUMN IF NOT EXISTS pago_extra BIGINT NOT NULL DEFAULT 0 CHECK (pago_extra >= 0);
+ALTER TABLE proyecto_presupuesto_movimientos ADD COLUMN IF NOT EXISTS linea_presupuesto_id UUID REFERENCES proyecto_presupuesto_lineas(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS ix_presupuesto_movimientos_linea ON proyecto_presupuesto_movimientos (linea_presupuesto_id);
+CREATE INDEX IF NOT EXISTS ix_presupuesto_movimientos_fecha
+  ON proyecto_presupuesto_movimientos (proyecto_id, fecha);

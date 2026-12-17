@@ -21,6 +21,7 @@ import { SectionHero } from "../../components/SectionHero";
 import { SelectorTema } from "../../components/ControlTema";
 import type { Tema } from "../../lib/tema";
 import type { Rol } from "../../types";
+import { CarpetasPersonales } from "./CarpetasPersonales";
 
 const ROL_ETIQUETA: Record<Rol, string> = {
   admin: "Administrador",
@@ -274,6 +275,7 @@ export function ProfileView({
         title="Mi perfil"
         subtitle="Personaliza cómo apareces en Ingeniería SEI y revisa los datos de tu cuenta."
       />
+        <CarpetasPersonales />
 
       <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
         <section className="rounded-lg border border-slate-200/80 bg-white p-6 text-center shadow-sm">

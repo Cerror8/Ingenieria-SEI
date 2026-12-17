@@ -89,10 +89,6 @@ function horaCorta(iso: string) {
   }).format(new Date(iso));
 }
 
-function claveEvento(iso: string) {
-  return isoDia(new Date(iso));
-}
-
 export function CalendarView() {
   const [mes, setMes] = useState(() => {
     const hoy = new Date();

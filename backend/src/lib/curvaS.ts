@@ -24,6 +24,10 @@ export type PuntoCurva = {
   avanceReal: number | null;
   ejecucionProgramada: number;
   ejecucionReal: number | null;
+  valorProgramado: number;
+  valorEjecutado: number | null;
+  valorGanado: number | null;
+  diferenciaValorGanado: number | null;
 };
 
 export type CurvaS = {
@@ -45,6 +49,11 @@ export type CurvaS = {
     ejecucionRealHoy: number;
     desviacionEjecucion: number;
     diasEquivalentes: number;
+    valorProgramadoHoy: number;
+    valorEjecutadoHoy: number;
+    valorGanadoHoy: number;
+    diferenciaValorGanado: number;
+    diferenciaNeutral: number;
   };
 };
 
@@ -128,7 +137,7 @@ export async function calcularCurvaS(db: Consulta, proyectoId: string): Promise<
   const proyecto = rows[0];
   if (!proyecto) return null;
 
-  const [{ rows: actividades }, { rows: cortes }] = await Promise.all([
+  const [{ rows: actividades }, { rows: cortes }, { rows: movimientos }, { rows: items }] = await Promise.all([
     db.query<ActividadCurva>(
       `SELECT mes_inicio AS "mesInicio", mes_fin AS "mesFin"
          FROM actividades WHERE proyecto_id = $1 ORDER BY mes_inicio, mes_fin`,
@@ -138,6 +147,13 @@ export async function calcularCurvaS(db: Consulta, proyectoId: string): Promise<
       `SELECT fecha_corte AS fecha, avance_real AS avance, ejecucion_real AS ejecucion
          FROM proyecto_avance_cortes WHERE proyecto_id = $1 ORDER BY fecha_corte`,
       [proyectoId],
+    ),
+    db.query<{ fecha: string; valor: number }>(
+      `SELECT fecha, sum(valor)::numeric AS valor FROM desembolsos
+        WHERE proyecto_id = $1 AND clase = 'Acta parcial' GROUP BY fecha ORDER BY fecha`, [proyectoId],
+    ),
+    db.query<{ total: number }>(
+      "SELECT COALESCE(sum(valor_total), 0)::numeric AS total FROM proyecto_valores WHERE proyecto_id = $1", [proyectoId],
     ),
   ]);
 
@@ -164,6 +180,12 @@ export async function calcularCurvaS(db: Consulta, proyectoId: string): Promise<
   };
 
   const cortesOrdenados = [...cortes].sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const movimientosOrdenados = [...movimientos].sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const presupuestoBase = Number(items[0]?.total) > 0 ? Number(items[0].total) : Number(proyecto.presupuesto);
+  const diferenciaNeutral = Math.max(1, Math.round(presupuestoBase * 0.01));
+  const ejecutadoEn = (fecha: string) => movimientosOrdenados
+    .filter((movimiento) => movimiento.fecha <= fecha)
+    .reduce((suma, movimiento) => suma + Number(movimiento.valor), 0);
   const corteEn = (fecha: string): { avance: number; ejecucion: number } | null => {
     if (fecha === proyecto.hoy) {
       return { avance: proyecto.avance, ejecucion: proyecto.ejecucion };
@@ -180,12 +202,23 @@ export async function calcularCurvaS(db: Consulta, proyectoId: string): Promise<
   const puntos: PuntoCurva[] = fechasDeCurva(inicio, fin, cortes, proyecto.hoy).map((fecha) => {
     const dia = aFecha(fecha);
     const real = corteVisible(fecha) ? corteEn(fecha) : null;
+    const valorGanado = real ? Math.round(presupuestoBase * real.avance / 100) : null;
+    const valorEjecutado = corteVisible(fecha)
+      ? movimientosOrdenados.length
+        ? Math.round(ejecutadoEn(fecha))
+        : fecha === proyecto.hoy ? Math.round(proyecto.presupuesto * proyecto.ejecucion / 100) : 0
+      : null;
+    const valorProgramado = Math.round(presupuestoBase * avanceProgramado(dia) / 100);
     return {
       fecha,
       avanceProgramado: redondear(avanceProgramado(dia)),
       avanceReal: real ? real.avance : null,
       ejecucionProgramada: redondear(programadoLineal(dia)),
       ejecucionReal: real ? real.ejecucion : null,
+      valorProgramado,
+      valorEjecutado,
+      valorGanado,
+      diferenciaValorGanado: valorGanado === null ? null : valorGanado - valorProgramado,
     };
   });
 
@@ -195,6 +228,11 @@ export async function calcularCurvaS(db: Consulta, proyectoId: string): Promise<
   const desviacionAvance = redondear(proyecto.avance - programadoHoy);
   const desviacionEjecucion = redondear(proyecto.ejecucion - financieroHoy);
   const diasEquivalentes = Math.round((desviacionAvance / 100) * totalDias);
+  const valorProgramadoHoy = Math.round(presupuestoBase * programadoHoy / 100);
+  const valorGanadoHoy = Math.round(presupuestoBase * proyecto.avance / 100);
+  const valorEjecutadoHoy = Math.round(movimientosOrdenados.length
+    ? ejecutadoEn(proyecto.hoy)
+    : proyecto.presupuesto * proyecto.ejecucion / 100);
 
   return {
     proyecto: {
@@ -215,6 +253,11 @@ export async function calcularCurvaS(db: Consulta, proyectoId: string): Promise<
       ejecucionRealHoy: proyecto.ejecucion,
       desviacionEjecucion,
       diasEquivalentes,
+      valorProgramadoHoy,
+      valorEjecutadoHoy,
+      valorGanadoHoy,
+      diferenciaValorGanado: valorGanadoHoy - valorProgramadoHoy,
+      diferenciaNeutral,
     },
   };
 }

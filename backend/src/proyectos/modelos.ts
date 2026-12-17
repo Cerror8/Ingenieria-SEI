@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { fechaSchema } from "../comun/fechas.js";
+import { TIPOS_CONTRATO } from "./tipoContrato.js";
 
 export const ESTADOS_EN_EJECUCION = [
   "En ejecución",
@@ -12,7 +13,6 @@ export const ESTADOS_PROYECTO = [
   "En formulación", ...ESTADOS_EN_EJECUCION, "Suspendido", "Finalizado", "Cerrado",
 ] as const;
 
-export const TIPOS_CONTRATO = ["Obra", "Interventoría"] as const;
 export const ESTADOS_ACTIVIDAD = ["Pendiente", "En curso", "Completada", "Retrasada"] as const;
 export const CLASES_DESEMBOLSO = ["Desembolso", "Acta parcial"] as const;
 
