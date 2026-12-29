@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { Upload, X } from "lucide-react";
+import { CheckCircle2, Eye, Trash2, Upload, X } from "lucide-react";
 import { api, ApiError, type ProyectoApi } from "../../api/client";
 import { nombreCarpeta } from "../../lib/carpetas";
 
@@ -40,6 +40,9 @@ export function SubirDocumentoModal({
   const [archivo, setArchivo] = useState<File | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Después de subir: se muestra el documento para revisarlo y, si quedó mal, eliminarlo y subir otro.
+  const [subido, setSubido] = useState<{ id: string; nombre: string } | null>(null);
+  const [eliminando, setEliminando] = useState(false);
 
   useEffect(() => {
     if (!abierto) return;
@@ -53,6 +56,7 @@ export function SubirDocumentoModal({
     setVersion("v1.0");
     setArchivo(null);
     setError(null);
+    setSubido(null);
     if (!proyectoId) {
       api
         .proyectos()
@@ -104,7 +108,7 @@ export function SubirDocumentoModal({
     const nombreFinal = (nombre.trim() || `${nombreArchivo} ${version.trim()} ${fechaDocumento}`).slice(0, 200);
 
     try {
-      await api.subirDocumento(archivo, {
+      const { documento } = await api.subirDocumento(archivo, {
         proyectoId: proyectoSel,
         tipo,
         carpeta: carpeta || null,
@@ -116,7 +120,7 @@ export function SubirDocumentoModal({
         edtActividadId: edtActividadId ?? null,
       });
       onSubido();
-      onCerrar();
+      setSubido({ id: documento.id, nombre: documento.nombre ?? nombreFinal });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "No se pudo subir el documento.");
     } finally {
@@ -139,6 +143,59 @@ export function SubirDocumentoModal({
           </button>
         </div>
 
+        {subido ? (
+          <div className="space-y-4 px-5 py-5">
+            <div className="flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-800">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                Documento subido: <strong className="break-all">{subido.nombre}</strong>. Revísalo; si quedó el
+                archivo equivocado, elimínalo y sube otro.
+              </span>
+            </div>
+            {error && (
+              <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</p>
+            )}
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => window.open(api.documentoArchivoUrl(subido.id), "_blank", "noopener,noreferrer")}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-50"
+              >
+                <Eye className="h-4 w-4" /> Ver documento
+              </button>
+              <button
+                type="button"
+                disabled={eliminando}
+                onClick={async () => {
+                  setEliminando(true);
+                  setError(null);
+                  try {
+                    await api.eliminarDocumento(subido.id);
+                    onSubido();
+                    setSubido(null);
+                    setArchivo(null);
+                    setNombre(nombreInicial ?? "");
+                    setFechaDocumento("");
+                  } catch (e) {
+                    setError(e instanceof ApiError ? e.message : "No se pudo eliminar el documento.");
+                  } finally {
+                    setEliminando(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+              >
+                <Trash2 className="h-4 w-4" /> {eliminando ? "Eliminando…" : "Eliminar y subir otro"}
+              </button>
+              <button
+                type="button"
+                onClick={onCerrar}
+                className="rounded-lg bg-[#C2410C] px-4 py-2 text-sm font-semibold text-white hover:bg-[#9A3412]"
+              >
+                Listo
+              </button>
+            </div>
+          </div>
+        ) : (
         <form className="space-y-4 px-5 py-4" onSubmit={enviar}>
           {!proyectoId && (
             <div className="space-y-1.5">
@@ -306,6 +363,7 @@ export function SubirDocumentoModal({
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>,
     document.body,

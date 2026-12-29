@@ -20,6 +20,7 @@ import type {
   Usuario,
   UsuarioAsignable,
 } from "../../types";
+import { esAdministrativo } from "../../lib/permisos";
 
 const ACEPTADOS = ".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.png,.jpg,.jpeg,.gif,.webp,.bmp,.heic,.txt,.rtf,.odt,.ods,.odp,.zip,.rar,.7z,.eml,.msg";
 
@@ -112,8 +113,10 @@ export function TareaDetalle({
   const [edtActividades, setEdtActividades] = useState<EdtActividadApi[]>([]);
   const [documentosActividad, setDocumentosActividad] = useState<DocumentoApi[]>([]);
   const archivoRef = useRef<HTMLInputElement>(null);
+  const [archivoPendiente, setArchivoPendiente] = useState<File | null>(null);
+  const [fechaAdjunto, setFechaAdjunto] = useState("");
 
-  const esAdmin = usuario.rol === "admin";
+  const esAdmin = esAdministrativo(usuario.rol);
   const esAsignado = Boolean(tarea.responsableId && tarea.responsableId === usuario.id);
   const esGestor =
     esAdmin ||
@@ -239,11 +242,13 @@ export function TareaDetalle({
     }
   }
 
-  async function subirArchivo(archivo: File) {
+  async function subirArchivo(archivo: File, fechaDocumento: string) {
     setSubiendo(true);
     setError(null);
     try {
-      const { adjunto } = await api.subirAdjunto(tableroId, tarea.id, archivo);
+      const { adjunto } = await api.subirAdjunto(tableroId, tarea.id, archivo, fechaDocumento);
+      setArchivoPendiente(null);
+      setFechaAdjunto("");
       const siguiente = [adjunto, ...adjuntos];
       setAdjuntos(siguiente);
       onContadores(tarea.id, { adjuntos: siguiente.length });
@@ -748,11 +753,60 @@ export function TareaDetalle({
                     accept={ACEPTADOS}
                     className="hidden"
                     onChange={(e) => {
+                      // Primero se pide la fecha del documento; luego se sube.
                       const archivo = e.target.files?.[0];
-                      if (archivo) void subirArchivo(archivo);
+                      if (archivo) setArchivoPendiente(archivo);
                     }}
                   />
                 </div>
+
+                {archivoPendiente && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!fechaAdjunto) {
+                        setError("Indica la fecha del documento antes de subirlo.");
+                        return;
+                      }
+                      void subirArchivo(archivoPendiente, fechaAdjunto);
+                    }}
+                    className="mt-2 space-y-2 rounded-lg border border-orange-200 bg-orange-50/60 p-2.5"
+                  >
+                    <p className="truncate text-[11px] text-slate-600">
+                      Archivo: <strong>{archivoPendiente.name}</strong>
+                    </p>
+                    <label className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-700">
+                      Fecha del documento <span className="text-red-500">*</span>
+                      <input
+                        type="date"
+                        required
+                        value={fechaAdjunto}
+                        onChange={(e) => setFechaAdjunto(e.target.value)}
+                        className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs"
+                      />
+                    </label>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setArchivoPendiente(null);
+                          setFechaAdjunto("");
+                          if (archivoRef.current) archivoRef.current.value = "";
+                        }}
+                        className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={subiendo}
+                        className="rounded-md bg-[#C2410C] px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-60"
+                      >
+                        {subiendo ? "Subiendo…" : "Subir"}
+                      </button>
+                    </div>
+                  </form>
+                )}
 
                 <ul className="mt-2 max-h-64 space-y-2 overflow-y-auto pr-1">
                   {adjuntos.map((adjunto) => (

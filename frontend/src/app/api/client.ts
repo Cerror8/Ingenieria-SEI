@@ -38,7 +38,7 @@ export class ApiError extends Error {
 }
 
 type Opciones = {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
 };
 
@@ -59,7 +59,11 @@ async function request<T>(path: string, opciones: Opciones = {}): Promise<T> {
   const datos = (await respuesta.json().catch(() => ({}))) as { error?: string };
 
   if (!respuesta.ok) {
-    throw new ApiError(respuesta.status, datos.error ?? "Ocurrió un error inesperado");
+    if (respuesta.status === 404 && !datos.error) {
+      // Sin mensaje JSON: quien respondió no conoce la ruta (backend anterior todavía abierto en ese puerto).
+      throw new ApiError(404, `El servidor en ${API_URL} no tiene esta función: está corriendo una versión anterior del backend. Ciérralo y vuelve a iniciarlo.`);
+    }
+    throw new ApiError(respuesta.status, datos.error ?? `Ocurrió un error inesperado (HTTP ${respuesta.status}).`);
   }
 
   return datos as T;
@@ -95,7 +99,7 @@ async function subirArchivo<T>(
 }
 
 type ArchivoEnBlob = { nombre: string; ruta: string; mime: string | null; tamano: number };
-type CarpetaSubida = "documentos" | "valores" | "tareas" | "paquetes" | "personal";
+type CarpetaSubida = "documentos" | "valores" | "tareas" | "paquetes" | "personal" | "licitaciones";
 
 let soporteSubidaDirecta: Promise<boolean> | null = null;
 
@@ -178,6 +182,11 @@ export type EstructuraApi = {
 export type ProyectoApi = {
   id: string;
   nombre: string;
+  correoContacto?: string;
+  celularContacto?: string;
+  tieneLogo?: boolean;
+  /** Solo en el detalle: "lectura" para un externo de consulta, "edicion" si puede subir documentos. */
+  miAcceso?: "lectura" | "edicion";
   nombreCorto: string;
   numeroContrato: string;
   organizadores: string;
@@ -191,6 +200,7 @@ export type ProyectoApi = {
   estructura: string | null;
   responsable: string;
   liderId: string | null;
+  liderNombre?: string | null;
   estado: ProjectStatus;
   avance: number;
   avanceOrigen: "Manual" | "EDT" | "Gantt";
@@ -464,11 +474,19 @@ export type MovimientoContabilidadObraApi = {
   fechaFin: string | null;
   pagoExtra: number;
   lineaPresupuestoId: string | null;
+  /** Componente del APU del ítem al que corresponde el gasto, y el insumo (opcional). */
+  grupoApu: "Material" | "Equipo" | "Mano de obra" | "Transporte" | null;
+  insumoApu: string;
+  /** Consecutivo de soporte que asigna el sistema por proyecto, y nombre del PDF de la factura (si se subió). */
+  numeroSoporte?: number | null;
+  facturaNombre?: string | null;
+  /** Tipo de soporte: factura electrónica, cuenta de cobro o recibo de caja menor ("" = sin soporte). */
+  tipoSoporte?: "" | "Factura electrónica" | "Cuenta de cobro" | "Recibo de caja menor";
   lineaPresupuestoCodigo?: string | null;
   lineaPresupuestoDescripcion?: string | null;
 };
 
-export type NuevoMovimientoContabilidadObra = Omit<MovimientoContabilidadObraApi, "id">;
+export type NuevoMovimientoContabilidadObra = Omit<MovimientoContabilidadObraApi, "id" | "numeroSoporte" | "facturaNombre">;
 
 export type DetalleProyectoApi = {
   proyecto: ProyectoApi;
@@ -487,6 +505,9 @@ export type CurvaSPuntoApi = {
   valorEjecutado: number | null;
   valorGanado: number | null;
   diferenciaValorGanado: number | null;
+  valorEjecutadoItems: number | null;
+  valorReal: number | null;
+  diferenciaEjecutadoReal: number | null;
 };
 
 export type CurvaSApi = {
@@ -513,6 +534,10 @@ export type CurvaSApi = {
     valorGanadoHoy: number;
     diferenciaValorGanado: number;
     diferenciaNeutral: number;
+    fuenteEjecutado: "Ítems" | "Actas parciales";
+    valorEjecutadoItemsHoy: number;
+    valorRealHoy: number;
+    diferenciaEjecutadoRealHoy: number;
   };
 };
 
@@ -624,7 +649,36 @@ export type ApuCatalogoApi = {
   publicacion: string;
   totalRecursos: number;
   disponible: boolean;
+  /** Proyecto dueño del APU (cargado desde ese proyecto); null en el catálogo general. */
+  proyectoId?: string | null;
 };
+
+export type InsumoPrevioApi = {
+  tipo: RecursoApuApi["tipo"];
+  codigo: string;
+  descripcion: string;
+  unidad: string;
+  rendimiento: number;
+  valorUnitario: number;
+  categoria: string;
+  apuCodigo: string;
+  apuDescripcion: string;
+  apuUnidad: string;
+  proyectoId: string;
+  origen: string;
+};
+
+export type NuevoInsumoApi = Pick<RecursoApuApi, "tipo" | "codigo" | "descripcion" | "unidad" | "rendimiento" | "valorUnitario" | "categoria">;
+
+export type InsumoProyectoApi = NuevoInsumoApi & {
+  lineaId?: string;
+  itemCodigo: string;
+  itemDescripcion: string;
+  itemUnidad: string;
+  itemCantidad: number;
+};
+
+export type CorteEjecucionApi = { lineaId: string; fecha: string; cantidad: number; observaciones: string; creadoPor: string };
 
 export type RecursoApuApi = {
   id: string;
@@ -678,9 +732,12 @@ export type FormatoApi = {
   totalRegistros: number;
 };
 
+export type ObservacionIAFormato = { fila: number; campo: string; nivel: "alta" | "media" | "baja"; mensaje: string };
+
 export type RegistroFormatoApi = {
   id: string;
   valores: Record<string, string>;
+  orden?: number | null;
   diligenciadoPor: string;
   creadoEn: string;
 };
@@ -700,10 +757,128 @@ export type TableroApi = {
   creadoPorNombre?: string | null;
 };
 
+export type ProyectoAvanceTablero = {
+  id: string;
+  nombre: string;
+  avance?: number;
+  estado?: string;
+  porHacer?: number;
+  enCurso?: number;
+  enRevision?: number;
+  completadas?: number;
+  total?: number;
+};
+
+export type MovimientoGeneralApi = {
+  id: string;
+  proyectoId: string;
+  proyectoNombre: string;
+  fecha: string;
+  clasificacion: string;
+  tercero: string;
+  actividad: string;
+  descripcion: string;
+  ingresos: number;
+  egresos: number;
+  deudas: number;
+  esPrestamo: boolean;
+  grupoApu: string | null;
+  insumoApu: string;
+  codigoFactura: string;
+  numeroSoporte: number | null;
+  tipoSoporte: string;
+  facturaNombre: string | null;
+  observaciones: string;
+  claseLinea: string | null;
+  lineaCodigo: string | null;
+  lineaDescripcion: string | null;
+};
+
+export type ContabilidadGeneralApi = {
+  proyectos: Array<{
+    id: string;
+    nombre: string;
+    tipoContrato: string;
+    estado: string;
+    presupuesto: number;
+    ingresos: number;
+    egresos: number;
+    deudas: number;
+    desembolsado: number;
+    movimientos: number;
+    sinSoporte: number;
+    saldo: number;
+  }>;
+  movimientos: MovimientoGeneralApi[];
+  desembolsos: Array<{
+    id: string;
+    proyectoId: string;
+    proyectoNombre: string;
+    fecha: string;
+    concepto: string;
+    valor: number;
+    clase: string;
+    numeroActa: string | null;
+  }>;
+};
+
+export type SeccionLicitacion = "personales" | "experiencia";
+
+export type CarpetaLicitacionApi = {
+  id: string;
+  seccion: SeccionLicitacion;
+  padreId: string | null;
+  numero: string;
+  nombre: string;
+  apellidos: string;
+  nombres: string;
+  rol: string;
+  modalidad: string | null;
+  tipoContratista: string | null;
+  contratista: string;
+  apodo: string;
+  lugar: string;
+  entidad: string;
+  numeroContrato: string;
+  objeto: string;
+  valorContrato: number | null;
+  fechaTerminacion: string | null;
+  smmlv: number | null;
+  anioTerminacion: number | null;
+  smmlvAplicado: number | null;
+  cuantiaSmmlv: number | null;
+  archivos: number;
+  creadoPor: string | null;
+  creadoEn: string;
+};
+
+export type NuevaCarpetaLicitacion = Partial<
+  Omit<CarpetaLicitacionApi, "id" | "anioTerminacion" | "smmlvAplicado" | "cuantiaSmmlv" | "archivos" | "creadoPor" | "creadoEn">
+> & { seccion: SeccionLicitacion };
+
+export type ArchivoLicitacionApi = {
+  id: string;
+  carpetaId: string;
+  nombre: string;
+  nombreOriginal: string;
+  fechaDocumento: string;
+  mime: string | null;
+  tamano: number | null;
+  creadoEn: string;
+  subidoPor: string | null;
+};
+
+export type CatalogosLicitacionApi = {
+  roles: string[];
+  modalidades: string[];
+  tiposContratista: string[];
+  smmlv: Record<string, number>;
+};
+
 export type TableroGeneralApi = {
   tareas: TareaTablero[];
   tableros: TableroApi[];
-  proyectos: Array<{ id: string; nombre: string }>;
+  proyectos: ProyectoAvanceTablero[];
 };
 
 export type NuevaTarea = {
@@ -730,6 +905,8 @@ export type NuevaTareaPersonal = {
 export type NuevoProyecto = {
   id: string;
   nombre: string;
+  correoContacto?: string;
+  celularContacto?: string;
   nombreCorto: string;
   numeroContrato: string;
   organizadores: string;
@@ -844,6 +1021,10 @@ export type ArbolPersonalApi = {
 export const mapProyecto = (p: ProyectoApi): Project => ({
   id: p.id,
   name: p.nombre,
+  correoContacto: p.correoContacto ?? "",
+  celularContacto: p.celularContacto ?? "",
+  tieneLogo: Boolean(p.tieneLogo),
+  miAcceso: p.miAcceso ?? "edicion",
   nombreCorto: p.nombreCorto,
   numeroContrato: p.numeroContrato,
   organizadores: p.organizadores,
@@ -853,6 +1034,7 @@ export const mapProyecto = (p: ProyectoApi): Project => ({
   creadoPor: p.creadoPor,
   creadoEn: fechaCorta(p.creadoEn),
   liderId: p.liderId,
+  liderNombre: p.liderNombre ?? null,
   estructura: p.estructura,
   line: p.linea,
   tipoContrato: p.tipoContrato,
@@ -958,6 +1140,81 @@ export const mapActividad = (a: ActividadApi): GanttActivity => ({
   fechaCumplimiento: a.fechaCumplimiento,
 });
 
+export type DatosIndicadorApi = {
+  nombre: string;
+  meta: string;
+  avance: string;
+  cumplimiento: number;
+  estado: IndicatorStatus;
+  responsable: string;
+  fecha: string;
+  origen: "Manual" | "EDT";
+  edtFaseId: string | null;
+  actividadesIds: string[];
+};
+
+export type EstadoIAApi = { configurada: boolean; permitida?: boolean; proveedor: string; modelo: string };
+
+// Oportunidades SECOP II
+export type DecisionOportunidad = "Nueva" | "En estudio" | "Vamos a ofertar" | "Descartada";
+export type AnalisisIAOportunidad = {
+  puntaje: number;
+  resumen: string;
+  fortalezas: string[];
+  riesgos: string[];
+  requisitosClave: string[];
+  recomendacion: "Ofertar" | "Evaluar" | "No ofertar";
+};
+export type OportunidadApi = {
+  id: string;
+  referencia: string;
+  entidad: string;
+  departamento: string;
+  ciudad: string;
+  objeto: string;
+  descripcion: string;
+  modalidad: string;
+  tipoContrato: string;
+  estado: string;
+  precioBase: number;
+  duracion: string;
+  fechaPublicacion: string | null;
+  fechaCierre: string | null;
+  url: string;
+  detectadoEn: string;
+  decision: DecisionOportunidad;
+  decisionPor: string | null;
+  nota: string;
+  iaPuntaje: number | null;
+  iaAnalisis: AnalisisIAOportunidad | null;
+  iaEn: string | null;
+  abierta: boolean;
+};
+export type ListadoOportunidadesApi = {
+  oportunidades: OportunidadApi[];
+  total: number;
+  pagina: number;
+  tamanoPagina: number;
+  resumen: { abiertas: number; nuevasHoy: number; cierranPronto: number; vamosAOfertar: number };
+  valoresFiltro: { tipos: string[]; departamentos: string[] };
+  ultimaSincronizacion: string | null;
+  ia: { disponible: boolean };
+};
+export type ConfiguracionOportunidadesApi = {
+  tipos: string[];
+  departamentos: string[];
+  palabrasClave: string[];
+  excluir: string[];
+  incluirOtrosDepartamentos: boolean;
+  ultimaSincronizacion?: string | null;
+};
+export type AvisosOportunidadesApi = {
+  total: number;
+  oportunidades: Array<Pick<OportunidadApi, "id" | "objeto" | "entidad" | "ciudad" | "tipoContrato" | "precioBase" | "fechaCierre">>;
+};
+export type MensajeIAApi = { role: "user" | "assistant"; content: string };
+export type TipoBorradorIA = "Semanal" | "Mensual" | "Ejecutivo";
+
 export const api = {
   iniciarSesion: (email: string, password: string) =>
     request<{ usuario?: Usuario; requiere2fa?: boolean }>("/auth/login", {
@@ -1001,12 +1258,78 @@ export const api = {
     request<{ ok: boolean }>("/auth/me/password", { method: "PATCH", body: datos }),
   urlGoogle: `${API_URL}/auth/google`,
 
+  indicadores: (proyectoId?: string) =>
+    request<{ indicadores: IndicadorApi[] }>(`/indicadores${query({ proyectoId })}`),
+  crearIndicador: (datos: DatosIndicadorApi & { proyectoId: string }) =>
+    request<{ indicador: IndicadorApi }>("/indicadores", { method: "POST", body: datos }),
+  actualizarIndicador: (id: string, cambios: Partial<DatosIndicadorApi>) =>
+    request<{ indicador: IndicadorApi }>(`/indicadores/${encodeURIComponent(id)}`, { method: "PATCH", body: cambios }),
+  eliminarIndicador: (id: string) =>
+    request<{ ok: true }>(`/indicadores/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  // Oportunidades SECOP II: radar de procesos, decisiones (admin) y análisis con Claude (admin).
+  oportunidades: (filtros: { estado?: "abiertas" | "todas"; decision?: string; tipo?: string; departamento?: string; q?: string; pagina?: number } = {}) =>
+    request<ListadoOportunidadesApi>(
+      `/oportunidades${query({
+        estado: filtros.estado,
+        decision: filtros.decision,
+        tipo: filtros.tipo,
+        departamento: filtros.departamento,
+        q: filtros.q,
+        pagina: filtros.pagina ? String(filtros.pagina) : undefined,
+      })}`,
+    ),
+  avisosOportunidades: () => request<AvisosOportunidadesApi>("/oportunidades/avisos"),
+  marcarOportunidadesVistas: () => request<{ ok: true }>("/oportunidades/visto", { method: "POST" }),
+  configuracionOportunidades: () =>
+    request<{ configuracion: ConfiguracionOportunidadesApi }>("/oportunidades/configuracion"),
+  guardarConfiguracionOportunidades: (configuracion: ConfiguracionOportunidadesApi) =>
+    request<{ configuracion: ConfiguracionOportunidadesApi }>("/oportunidades/configuracion", {
+      method: "PATCH",
+      body: {
+        tipos: configuracion.tipos,
+        departamentos: configuracion.departamentos,
+        palabrasClave: configuracion.palabrasClave,
+        excluir: configuracion.excluir,
+        incluirOtrosDepartamentos: configuracion.incluirOtrosDepartamentos,
+      },
+    }),
+  sincronizarOportunidades: () =>
+    request<{ ok: true; revisados: number; nuevos: number }>("/oportunidades/sincronizar", { method: "POST" }),
+  decidirOportunidad: (id: string, decision: DecisionOportunidad, nota?: string) =>
+    request<{ oportunidad: OportunidadApi }>(`/oportunidades/${encodeURIComponent(id)}/decision`, {
+      method: "PATCH",
+      body: { decision, nota },
+    }),
+  analizarOportunidad: (id: string) =>
+    request<{ oportunidad: OportunidadApi }>(`/oportunidades/${encodeURIComponent(id)}/analizar`, { method: "POST" }),
+
+  // IA (Claude, con NVIDIA de respaldo): asistente con datos del proyecto y borradores de informe.
+  iaEstado: () => request<EstadoIAApi>("/ia/estado"),
+  iaChat: (mensajes: MensajeIAApi[], proyectoId?: string | null) =>
+    request<{ respuesta: string; modelo: string }>("/ia/chat", {
+      method: "POST",
+      body: { mensajes, proyectoId: proyectoId ?? null },
+    }),
+  iaBorradorInforme: (datos: { proyectoId: string; tipo: TipoBorradorIA; desde: string; hasta: string; notas?: string }) =>
+    request<{ contenido: string; modelo: string }>("/ia/informe", { method: "POST", body: datos }),
+
   dashboard: (linea?: string) =>
     request<DashboardApi>(`/dashboard${linea ? `?linea=${encodeURIComponent(linea)}` : ""}`),
 
   proyectos: () => request<{ proyectos: ProyectoApi[] }>("/proyectos"),
   proyecto: (id: string) => request<DetalleProyectoApi>(`/proyectos/${encodeURIComponent(id)}`),
   curvaS: (id: string) => request<CurvaSApi>(`/proyectos/${encodeURIComponent(id)}/curva-s`),
+  /** Logo del proyecto (PNG, JPG, WEBP o SVG, máx. 2 MB). */
+  subirLogoProyecto: (id: string, archivo: File) => {
+    const datos = new FormData();
+    datos.append("logo", archivo);
+    return subirArchivo<{ ok: boolean }>(`/proyectos/${encodeURIComponent(id)}/logo`, datos);
+  },
+  quitarLogoProyecto: (id: string) =>
+    request<{ ok: boolean }>(`/proyectos/${encodeURIComponent(id)}/logo`, { method: "DELETE" }),
+  logoProyectoUrl: (id: string, version = "") =>
+    `${API_URL}/proyectos/${encodeURIComponent(id)}/logo${version ? `?v=${encodeURIComponent(version)}` : ""}`,
   crearProyectoEjemplo: () =>
     request<{ proyecto: ProyectoApi; creado: boolean }>("/proyectos/ejemplo", { method: "POST" }),
   crearProyecto: (datos: NuevoProyecto) =>
@@ -1048,16 +1371,16 @@ export const api = {
       { method: "DELETE" },
     ),
 
-  listarCatalogoApu: (region: string, q = "") => {
-    const params = new URLSearchParams({ region, q });
+  listarCatalogoApu: (region: string, q = "", proyectoId = "") => {
+    const params = new URLSearchParams({ region, q, proyectoId });
     return request<{ apus: ApuCatalogoApi[] }>(`/proyectos/catalogo/apu?${params.toString()}`);
   },
   detalleCatalogoApu: (apuId: string) =>
     request<{ apu: ApuCatalogoApi; recursos: RecursoApuApi[] }>(`/proyectos/catalogo/apu/${encodeURIComponent(apuId)}`),
-  importarCatalogoApu: (region: string, publicacion: string, archivoFuente: string, apus: NuevoApuCatalogo[]) =>
+  importarCatalogoApu: (region: string, publicacion: string, archivoFuente: string, apus: NuevoApuCatalogo[], proyectoId: string | null = null) =>
     request<{ importados: number; recursos: number; region: string; publicacion: string }>(
       "/proyectos/catalogo/apu/importar",
-      { method: "POST", body: { region, publicacion, archivoFuente, apus } },
+      { method: "POST", body: { region, publicacion, archivoFuente, apus, proyectoId } },
     ),
 
   presupuestoContractual: (proyectoId: string) =>
@@ -1087,6 +1410,81 @@ export const api = {
       `/proyectos/${encodeURIComponent(proyectoId)}/presupuesto-contractual/${encodeURIComponent(lineaId)}`,
       { method: "DELETE" },
     ),
+  insumosPrevios: (proyectoId: string, q = "", tipo = "") =>
+    request<{ insumos: InsumoPrevioApi[] }>(
+      `/proyectos/${encodeURIComponent(proyectoId)}/apu-previas/insumos?${new URLSearchParams({ q, tipo }).toString()}`,
+    ),
+  agregarInsumosLinea: (proyectoId: string, lineaId: string, recursos: NuevoInsumoApi[]) =>
+    request<{ recursos: RecursoApuApi[]; lineas: LineaPresupuestoApi[] }>(
+      `/proyectos/${encodeURIComponent(proyectoId)}/presupuesto-contractual/${encodeURIComponent(lineaId)}/insumos`,
+      { method: "POST", body: { recursos } },
+    ),
+  eliminarInsumoLinea: (proyectoId: string, lineaId: string, recursoId: string) =>
+    request<{ recursos: RecursoApuApi[]; lineas: LineaPresupuestoApi[] }>(
+      `/proyectos/${encodeURIComponent(proyectoId)}/presupuesto-contractual/${encodeURIComponent(lineaId)}/insumos/${encodeURIComponent(recursoId)}`,
+      { method: "DELETE" },
+    ),
+  insumosPresupuestoApu: (proyectoId: string) =>
+    request<{ insumos: InsumoProyectoApi[] }>(`/proyectos/${encodeURIComponent(proyectoId)}/presupuesto-apu/insumos`),
+  ejecucionPresupuesto: (proyectoId: string) =>
+    request<{ cortes: CorteEjecucionApi[] }>(`/proyectos/${encodeURIComponent(proyectoId)}/presupuesto-ejecucion`),
+  registrarEjecucion: (proyectoId: string, fecha: string, cantidades: Array<{ lineaId: string; cantidad: number }>, observaciones = "") =>
+    request<{ ok: true }>(`/proyectos/${encodeURIComponent(proyectoId)}/presupuesto-ejecucion`, {
+      method: "POST",
+      body: { fecha, cantidades, observaciones },
+    }),
+  sincronizarRegistrosFormato: (
+    formatoId: string,
+    cambios: {
+      crear: Array<{ valores: Record<string, string>; orden: number }>;
+      actualizar: Array<{ id: string; valores: Record<string, string>; orden: number }>;
+      eliminar: string[];
+    },
+  ) =>
+    request<{ creados: number; actualizados: number; eliminados: number; registros: RegistroFormatoApi[] }>(
+      `/formatos/${encodeURIComponent(formatoId)}/registros/sincronizar`,
+      { method: "POST", body: cambios },
+    ),
+
+  /** Excel del formato diligenciado, generado en el servidor sobre su plantilla (conserva estilos). */
+  exportarFormato: async (formatoId: string, datos: { filas: Array<Record<string, string>>; proyecto?: { nombre: string; entidad?: string } | null }) => {
+    let respuesta: Response;
+    try {
+      respuesta = await fetch(`${API_URL}/formatos/${encodeURIComponent(formatoId)}/exportar`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(datos),
+      });
+    } catch {
+      throw new ApiError(0, "No se pudo conectar con el servidor. Verifica que el backend esté activo.");
+    }
+    if (!respuesta.ok) {
+      const cuerpo = (await respuesta.json().catch(() => ({}))) as { error?: string };
+      throw new ApiError(respuesta.status, cuerpo.error ?? `No se pudo generar el Excel (HTTP ${respuesta.status}).`);
+    }
+    const nombre = /filename="([^"]+)"/.exec(respuesta.headers.get("Content-Disposition") ?? "")?.[1] ?? "Formato.xlsx";
+    return { archivo: await respuesta.blob(), nombre };
+  },
+
+  iaLlenarFormato: (datos: {
+    nombre: string;
+    descripcion?: string;
+    campos: string[];
+    texto: string;
+    instrucciones?: string;
+    valoresFijos?: Record<string, string>;
+  }) => request<{ filas: Array<Record<string, string>>; notas: string; modelo: string }>("/ia/formato/llenar", { method: "POST", body: datos }),
+
+  iaRevisarFormato: (datos: { nombre: string; descripcion?: string; campos: string[]; filas: Array<Record<string, string>> }) =>
+    request<{ resumen: string; observaciones: ObservacionIAFormato[]; revisadas: number; modelo: string }>("/ia/formato/revisar", {
+      method: "POST",
+      body: datos,
+    }),
+
+  iaExtraerApu: (archivo: string, hoja: string, texto: string) =>
+    request<{ apus: NuevoApuCatalogo[]; modelo: string }>("/ia/apu", { method: "POST", body: { archivo, hoja, texto } }),
+
   recursosLineaPresupuesto: (proyectoId: string, lineaId: string) =>
     request<{ recursos: RecursoApuApi[] }>(
       `/proyectos/${encodeURIComponent(proyectoId)}/presupuesto-contractual/${encodeURIComponent(lineaId)}/recursos`,
@@ -1099,6 +1497,24 @@ export const api = {
     request<{ movimiento: MovimientoContabilidadObraApi }>(
       `/proyectos/${encodeURIComponent(proyectoId)}/contabilidad-obra`,
       { method: "POST", body: movimiento },
+    ),
+  subirFacturaMovimiento: (proyectoId: string, movimientoId: string, archivo: File) => {
+    const formulario = new FormData();
+    formulario.append("archivo", archivo);
+    return subirArchivo<{ facturaNombre: string }>(
+      `/proyectos/${encodeURIComponent(proyectoId)}/contabilidad-obra/${encodeURIComponent(movimientoId)}/factura`,
+      formulario,
+    );
+  },
+  quitarFacturaMovimiento: (proyectoId: string, movimientoId: string) =>
+    request<{ ok: true }>(`/proyectos/${encodeURIComponent(proyectoId)}/contabilidad-obra/${encodeURIComponent(movimientoId)}/factura`, { method: "DELETE" }),
+  facturaMovimientoUrl: (proyectoId: string, movimientoId: string, descargar = false) =>
+    `${API_URL}/proyectos/${encodeURIComponent(proyectoId)}/contabilidad-obra/${encodeURIComponent(movimientoId)}/factura${descargar ? "?descargar=1" : ""}`,
+
+  actualizarMovimientoContabilidadObra: (proyectoId: string, movimientoId: string, movimiento: NuevoMovimientoContabilidadObra) =>
+    request<{ movimiento: MovimientoContabilidadObraApi }>(
+      `/proyectos/${encodeURIComponent(proyectoId)}/contabilidad-obra/${encodeURIComponent(movimientoId)}`,
+      { method: "PATCH", body: movimiento },
     ),
   eliminarMovimientoContabilidadObra: (proyectoId: string, movimientoId: string) =>
     request<{ ok: boolean }>(
@@ -1141,6 +1557,9 @@ export const api = {
     request<{ documentos: DocumentoApi[] }>(
       `/documentos${query({ proyectoId, tipo, edtActividadId })}`,
     ),
+  /** Elimina un documento (administrador o quien lo subió), p. ej. si se subió el archivo equivocado. */
+  eliminarDocumento: (id: string) =>
+    request<{ ok: boolean }>(`/documentos/${encodeURIComponent(id)}`, { method: "DELETE" }),
   subirDocumento: async (
     archivo: File,
     datos: {
@@ -1517,6 +1936,55 @@ export const api = {
     request<{ ok: boolean }>(`/mi-tablero/personales/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
+  /** Contabilidad de todos los proyectos (sección del contador). */
+  contabilidadGeneral: (filtros: { desde?: string; hasta?: string } = {}) => {
+    const q = new URLSearchParams(Object.entries(filtros).filter(([, v]) => v) as [string, string][]).toString();
+    return request<ContabilidadGeneralApi>(`/contabilidad/resumen${q ? `?${q}` : ""}`);
+  },
+  catalogosLicitacion: () => request<CatalogosLicitacionApi>("/licitaciones/catalogos"),
+  carpetasLicitacion: (seccion: SeccionLicitacion) =>
+    request<{ carpetas: CarpetaLicitacionApi[] }>(`/licitaciones/carpetas?seccion=${seccion}`),
+  crearCarpetaLicitacion: (datos: NuevaCarpetaLicitacion) =>
+    request<{ carpeta: CarpetaLicitacionApi }>("/licitaciones/carpetas", { method: "POST", body: datos }),
+  actualizarCarpetaLicitacion: (id: string, datos: Partial<NuevaCarpetaLicitacion>) =>
+    request<{ carpeta: CarpetaLicitacionApi }>(`/licitaciones/carpetas/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: datos,
+    }),
+  eliminarCarpetaLicitacion: (id: string) =>
+    request<{ ok: boolean }>(`/licitaciones/carpetas/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  archivosLicitacion: (carpetaId: string) =>
+    request<{ archivos: ArchivoLicitacionApi[] }>(`/licitaciones/carpetas/${encodeURIComponent(carpetaId)}/archivos`),
+  /** Sube un documento: el nombre final siempre es "AAAA-MM-DD Nombre.ext". */
+  subirArchivoLicitacion: async (
+    carpetaId: string,
+    archivo: File,
+    datos: { nombre: string; fechaDocumento: string },
+  ) => {
+    const ruta = `/licitaciones/carpetas/${encodeURIComponent(carpetaId)}/archivos`;
+    const meta = await subirEnBlob(archivo, "licitaciones");
+    if (meta) {
+      return request<{ archivo: ArchivoLicitacionApi }>(ruta, { method: "POST", body: { ...datos, archivo: meta } });
+    }
+    const formulario = new FormData();
+    formulario.append("nombre", datos.nombre);
+    formulario.append("fechaDocumento", datos.fechaDocumento);
+    formulario.append("archivo", archivo);
+    return subirArchivo<{ archivo: ArchivoLicitacionApi }>(ruta, formulario);
+  },
+  renombrarArchivoLicitacion: (id: string, datos: { nombre: string; fechaDocumento: string }) =>
+    request<{ archivo: ArchivoLicitacionApi }>(`/licitaciones/archivos/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: datos,
+    }),
+  eliminarArchivoLicitacion: (id: string) =>
+    request<{ ok: boolean }>(`/licitaciones/archivos/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  archivoLicitacionUrl: (id: string, descargar = false) =>
+    `${API_URL}/licitaciones/archivos/${encodeURIComponent(id)}${descargar ? "?descargar=1" : ""}`,
+
+  /** Tarea libre: sin proyecto ni EDT; el servidor la guarda en el tablero "Tareas libres". */
+  crearTareaLibre: (datos: Omit<NuevaTarea, "proyectoId" | "edtActividadId">) =>
+    request<{ tarea: TareaTablero }>("/tableros/libre/tareas", { method: "POST", body: datos }),
   crearTarea: (tableroId: string, datos: NuevaTarea) =>
     request<{ tarea: TareaTablero }>(`/tableros/${tableroId}/tareas`, { method: "POST", body: datos }),
   actualizarTarea: (tableroId: string, tareaId: string, datos: Partial<NuevaTarea>) =>
@@ -1558,14 +2026,15 @@ export const api = {
     ),
   adjuntosTarea: (tableroId: string, tareaId: string) =>
     request<{ adjuntos: AdjuntoTarea[] }>(`${tareaPath(tableroId, tareaId)}/adjuntos`),
-  subirAdjunto: async (tableroId: string, tareaId: string, archivo: File) => {
+  subirAdjunto: async (tableroId: string, tareaId: string, archivo: File, fechaDocumento?: string) => {
     const ruta = `${tareaPath(tableroId, tareaId)}/adjuntos`;
     const meta = await subirEnBlob(archivo, "tareas");
     if (meta) {
-      return request<{ adjunto: AdjuntoTarea }>(ruta, { method: "POST", body: { archivo: meta } });
+      return request<{ adjunto: AdjuntoTarea }>(ruta, { method: "POST", body: { archivo: meta, fechaDocumento } });
     }
 
     const datos = new FormData();
+    if (fechaDocumento) datos.append("fechaDocumento", fechaDocumento);
     datos.append("archivo", archivo);
     return subirArchivo<{ adjunto: AdjuntoTarea }>(ruta, datos);
   },
@@ -1593,6 +2062,15 @@ export const api = {
     request<{ usuario: UsuarioAdmin }>(`/usuarios/${encodeURIComponent(id)}/aprobar`, {
       method: "POST",
       body: { rol },
+    }),
+  proyectosDeUsuario: (id: string) =>
+    request<{ proyectos: { proyectoId: string; nombre: string; acceso: "lectura" | "edicion" }[] }>(
+      `/usuarios/${encodeURIComponent(id)}/proyectos`,
+    ),
+  asignarProyectos: (id: string, proyectos: { proyectoId: string; acceso: "lectura" | "edicion" }[]) =>
+    request<{ ok: boolean; total: number }>(`/usuarios/${encodeURIComponent(id)}/proyectos`, {
+      method: "PUT",
+      body: { proyectos },
     }),
   rechazarSolicitud: (id: string) =>
     request<{ ok: boolean }>(`/usuarios/${encodeURIComponent(id)}/solicitud`, {

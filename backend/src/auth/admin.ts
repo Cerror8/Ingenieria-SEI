@@ -20,10 +20,12 @@ export async function asegurarAdmin() {
   }
 
   const hash = await bcrypt.hash(password, 12);
-  await pool.query(
+  // Si dos instancias arrancan a la vez, la segunda no falla: el correo ya existe.
+  const creado = await pool.query(
     `INSERT INTO usuarios (email, nombre, proveedor, password_hash, rol)
-     VALUES ($1, 'Administrador', 'local', $2, 'admin')`,
+     VALUES ($1, 'Administrador', 'local', $2, 'admin')
+     ON CONFLICT ((lower(email))) DO NOTHING`,
     [email, hash],
   );
-  console.log(`[auth] Administrador creado: ${email}`);
+  if (creado.rowCount) console.log(`[auth] Administrador creado: ${email}`);
 }

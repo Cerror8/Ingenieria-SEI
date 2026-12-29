@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { pool } from "../db.js";
+import { esAdministrativo, type Rol } from "./permisos.js";
 
 const COOKIE_SESION = "rap_sid";
 const TTL_DIAS = Number(process.env.SESSION_TTL_DIAS ?? 7);
@@ -14,7 +15,7 @@ export type UsuarioSesion = {
   telefono: string | null;
   whatsappOptIn: boolean;
   proveedor: "google" | "local";
-  rol: "admin" | "usuario";
+  rol: Rol;
   totpHabilitado: boolean;
   ultimoAcceso: string | null;
 };
@@ -84,7 +85,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 export function requireAdmin(_req: Request, res: Response, next: NextFunction) {
   const usuario = res.locals.usuario as UsuarioSesion | undefined;
   if (!usuario) return res.status(401).json({ error: "No autenticado" });
-  if (usuario.rol !== "admin") {
+  if (!esAdministrativo(usuario)) {
     return res.status(403).json({ error: "Esta acción requiere rol de administrador" });
   }
   next();

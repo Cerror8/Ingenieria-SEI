@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Rol } from "./permisos.js";
 import { HttpError } from "../http.js";
 
 export const CAMPOS_USUARIO = `
@@ -68,7 +69,7 @@ export type UsuarioLogin = {
   telefono: string | null;
   whatsappOptIn: boolean;
   proveedor: "local";
-  rol: "admin" | "usuario";
+  rol: Rol;
   totpHabilitado: boolean;
   passwordHash: string;
   activo: boolean;

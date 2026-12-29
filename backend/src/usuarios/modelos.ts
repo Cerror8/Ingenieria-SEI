@@ -1,6 +1,8 @@
 import { z } from "zod";
 
-export const ROLES = ["admin", "usuario"] as const;
+import { ROLES } from "../auth/permisos.js";
+
+export { ROLES };
 
 export const crearUsuarioSchema = z.object({
   email: z.string().trim().email("Correo inválido").max(160),

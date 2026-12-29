@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   CalendarDays,
@@ -12,7 +12,13 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { api, type EdtActividadApi, type ProyectoApi, type TableroApi } from "../../api/client";
+import {
+  api,
+  type EdtActividadApi,
+  type ProyectoApi,
+  type ProyectoAvanceTablero,
+  type TableroApi,
+} from "../../api/client";
 import { useAuth } from "../../auth/AuthProvider";
 import type {
   ColumnaTablero,
@@ -25,6 +31,8 @@ import { SectionHero } from "../../components/SectionHero";
 import { calcularUrgencia, fechaCorta, type NivelUrgencia } from "../../lib/urgencia";
 import { TableroProgreso } from "./TableroProgreso";
 import { TareaDetalle } from "./TareaDetalle";
+import { esAdministrativo } from "../../lib/permisos";
+import type { Rol } from "../../types";
 
 const COLUMNAS: {
   id: ColumnaTablero;
@@ -112,12 +120,15 @@ function AvatarResponsable({ nombre, fotoUrl }: { nombre: string; fotoUrl: strin
 
 function esGestorDe(tarea: TareaTablero, usuarioId: string, rol: string) {
   return (
-    rol === "admin" ||
+    esAdministrativo(rol as Rol) ||
     tarea.creadoPor === usuarioId ||
     tarea.proyectoLiderId === usuarioId ||
     tarea.tableroCreadoPor === usuarioId
   );
 }
+
+/** Valor del selector de proyecto para crear una tarea libre (sin proyecto). */
+const TAREA_LIBRE = "__libre__";
 
 const campoCls =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none transition focus:border-[#F39200] focus:bg-white focus:ring-4 focus:ring-[#F39200]/15";
@@ -126,7 +137,7 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
   const { usuario } = useAuth();
   const [tareas, setTareas] = useState<TareaTablero[]>([]);
   const [tableros, setTableros] = useState<TableroApi[]>([]);
-  const [proyectosGeneral, setProyectosGeneral] = useState<{ id: string; nombre: string }[]>([]);
+  const [proyectosGeneral, setProyectosGeneral] = useState<ProyectoAvanceTablero[]>([]);
   const [usuariosAsignables, setUsuariosAsignables] = useState<UsuarioAsignable[]>([]);
   const [proyectos, setProyectos] = useState<ProyectoApi[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -205,7 +216,7 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
   }, [filtroProyecto, tableros]);
 
   useEffect(() => {
-    if (!mostrarFormulario || !nueva.proyectoId) {
+    if (!mostrarFormulario || !nueva.proyectoId || nueva.proyectoId === TAREA_LIBRE) {
       setEdtActividades([]);
       return;
     }
@@ -305,7 +316,7 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
   const tareaDetalle = detalleAbierto
     ? (tareas.find((tarea) => tarea.id === detalleAbierto) ?? null)
     : null;
-  const puedeEliminar = usuario?.rol === "admin";
+  const puedeEliminar = esAdministrativo(usuario?.rol);
 
   function tableroDe(tarea: TareaTablero): TableroApi {
     return {
@@ -331,7 +342,8 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
       null;
     setNueva((prev) => ({
       ...prev,
-      proyectoId: destino?.proyectoId ?? filtroProyecto ?? "",
+      proyectoId:
+        filtroProyecto === "libres" ? TAREA_LIBRE : destino?.proyectoId ?? filtroProyecto ?? "",
       tableroId: destino?.id ?? "",
       etiqueta: destino?.faseNombre ?? "General",
     }));
@@ -340,20 +352,26 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
 
   async function crearTarea(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!nueva.titulo.trim() || !nueva.tableroId || !nueva.proyectoId) return;
+    const esLibre = nueva.proyectoId === TAREA_LIBRE;
+    if (!nueva.titulo.trim() || !nueva.proyectoId || (!esLibre && !nueva.tableroId)) return;
 
     setGuardando(true);
     try {
-      const { tarea } = await api.crearTarea(nueva.tableroId, {
+      const comunes = {
         titulo: nueva.titulo.trim(),
         descripcion: nueva.descripcion.trim(),
-        proyectoId: nueva.proyectoId,
         responsableId: nueva.responsableId || null,
-        edtActividadId: nueva.edtActividadId || null,
         prioridad: nueva.prioridad,
         fechaLimite: nueva.fechaLimite || null,
         etiqueta: nueva.etiqueta.trim() || "General",
-      });
+      };
+      const { tarea } = esLibre
+        ? await api.crearTareaLibre(comunes)
+        : await api.crearTarea(nueva.tableroId, {
+            ...comunes,
+            proyectoId: nueva.proyectoId,
+            edtActividadId: nueva.edtActividadId || null,
+          });
       setTareas((prev) => [...prev, tarea]);
       setNueva({
         titulo: "",
@@ -378,44 +396,9 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
   if (cargando) return <CargandoModule mensaje="Cargando tablero de trabajo…" />;
   if (error) return <ErrorModule mensaje={error} onRetry={() => void cargar()} />;
 
-  if (!tableros.length) {
-    return (
-      <div className="space-y-5">
-        <SectionHero
-          eyebrow="Área proyectos"
-          icon={CalendarDays}
-          title="Tablero de asignación de trabajo"
-          subtitle="Todavía no hay tableros creados en la base de datos."
-        />
-
-        {aviso && (
-          <div className="flex items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
-            <p className="text-xs font-medium text-amber-800">{aviso}</p>
-            <button type="button" onClick={() => setAviso(null)} aria-label="Cerrar aviso">
-              <X className="h-4 w-4 text-amber-600" />
-            </button>
-          </div>
-        )}
-
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center shadow-sm sm:p-8">
-          <p className="text-sm font-semibold text-slate-800">Los tableros se generan con el EDT</p>
-          <p className="mx-auto mt-1 max-w-lg text-xs leading-relaxed text-slate-500">
-            Crea un proyecto y carga su plantilla EDT desde la pestaña EDT: se crean los tableros
-            de cada fase con sus actividades.
-          </p>
-          <button
-            type="button"
-            onClick={() => onNavigate("projects")}
-            className="mt-4 inline-flex items-center justify-center gap-2 rounded-lg bg-[#F39200] px-4 py-2 text-sm font-semibold text-[#1B1B1B] transition-colors hover:bg-[#FFAA2B]"
-          >
-            Ir a Proyectos
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const contexto = filtroProyecto
+  const contexto = filtroProyecto === "libres"
+    ? "Tareas libres"
+    : filtroProyecto
     ? proyectosGeneral.find((p) => p.id === filtroProyecto)?.nombre ?? filtroProyecto
     : "Todos los proyectos";
 
@@ -480,6 +463,7 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
             className="truncate rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-600 outline-none focus:border-[#F39200] sm:max-w-[280px]"
           >
             <option value="">Todos los proyectos</option>
+            <option value="libres">Tareas libres (sin proyecto)</option>
             {proyectosGeneral.map((proyecto) => (
               <option key={proyecto.id} value={proyecto.id}>
                 {proyecto.id} · {proyecto.nombre}
@@ -530,28 +514,104 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
 
       <TableroProgreso tareas={tareas} />
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <PendientesPorResponsable
+        tareas={filtradas}
+        activo={busqueda}
+        onElegir={(nombre) => setBusqueda((actual) => (actual === nombre ? "" : nombre))}
+      />
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
         {COLUMNAS.map((columna) => {
-          const tareasColumna = filtradas.filter((tarea) => tarea.columna === columna.id);
+          // En "Por hacer" con todos los proyectos: cada proyecto con su porcentaje y, debajo,
+          // todas sus tareas por hacer. Luego las tareas libres y, al final, los proyectos sin pendientes.
+          const resumenProyectos = columna.id === "por-hacer" && !filtroProyecto;
+          const enCurso = columna.id === "en-curso";
+          const ordenProyecto = new Map(proyectosGeneral.map((p, i) => [p.id, i]));
+          const tareasColumna = filtradas
+            .filter((tarea) => tarea.columna === columna.id)
+            .sort((a, b) => {
+              if (resumenProyectos) {
+                const pa = a.proyectoId ? ordenProyecto.get(a.proyectoId) ?? 9_998 : 9_999;
+                const pb = b.proyectoId ? ordenProyecto.get(b.proyectoId) ?? 9_998 : 9_999;
+                if (pa !== pb) return pa - pb;
+              }
+              // En curso: primero lo más próximo a vencer, para que el jefe vea lo urgente.
+              if (enCurso || resumenProyectos) return (a.fechaLimite || "9999").localeCompare(b.fechaLimite || "9999");
+              return 0;
+            });
+          const textoBusqueda = busqueda.trim().toLowerCase();
+          const conPendientes = new Set(tareasColumna.map((t) => t.proyectoId).filter(Boolean));
+          const proyectosColumna = resumenProyectos
+            ? proyectosGeneral.filter(
+                (p) =>
+                  !conPendientes.has(p.id) &&
+                  (!textoBusqueda || `${p.id} ${p.nombre}`.toLowerCase().includes(textoBusqueda)),
+              )
+            : [];
+          const proyectoPorId = new Map(proyectosGeneral.map((p) => [p.id, p]));
+          const encabezadoProyecto = (proyecto: (typeof proyectosGeneral)[number], compacto = false) => {
+            const avance = Math.max(0, Math.min(100, Math.round(proyecto.avance ?? 0)));
+            const total = proyecto.total ?? 0;
+            const pctTareas = total ? Math.round(((proyecto.completadas ?? 0) / total) * 100) : 0;
+            return (
+              <button
+                key={`proyecto-${proyecto.id}`}
+                type="button"
+                onClick={() => setFiltroProyecto(proyecto.id)}
+                title="Ver solo las tareas de este proyecto"
+                className={`block w-full rounded-lg border border-l-4 border-slate-200 border-l-[#F39200] text-left shadow-sm transition hover:shadow-md ${
+                  compacto ? "bg-white/70 p-2" : "bg-orange-50/60 p-3"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="min-w-0 text-sm font-semibold leading-snug text-slate-800">
+                    <span className="block truncate text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                      {proyecto.id}
+                    </span>
+                    <span className={compacto ? "block truncate text-xs" : ""}>{proyecto.nombre}</span>
+                  </p>
+                  <span className={`shrink-0 font-bold text-[#C2410C] ${compacto ? "text-sm" : "text-lg"}`}>{avance}%</span>
+                </div>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                  <div className="h-full rounded-full bg-[#F39200]" style={{ width: `${avance}%` }} />
+                </div>
+                <p className="mt-1.5 text-[10px] font-semibold text-slate-500">
+                  Avance del proyecto · Tareas {proyecto.completadas ?? 0}/{total} ({pctTareas}%)
+                  {proyecto.porHacer ? ` · ${proyecto.porHacer} por hacer` : " · sin pendientes"}
+                  {proyecto.enCurso ? ` · ${proyecto.enCurso} en curso` : ""}
+                </p>
+              </button>
+            );
+          };
 
           return (
             <section
               key={columna.id}
-              className="flex min-h-[360px] flex-col rounded-xl border border-slate-200 bg-slate-50/80 sm:min-h-[420px]"
+              className={`flex min-h-[360px] flex-col rounded-xl border sm:min-h-[420px] ${
+                enCurso
+                  ? "border-blue-300 bg-blue-50/60 shadow-md ring-1 ring-blue-200 md:col-span-2 xl:col-span-2"
+                  : "border-slate-200 bg-slate-50/80"
+              }`}
             >
-              <header className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+              <header className={`flex items-center justify-between gap-2 border-b px-4 py-3 ${enCurso ? "border-blue-200 bg-blue-600 text-white rounded-t-xl" : "border-slate-200"}`}>
                 <div className="flex items-center gap-2">
-                  <span className={`h-2.5 w-2.5 rounded-full ${columna.dot}`} />
-                  <h2 className="text-sm font-bold text-slate-700">{columna.titulo}</h2>
+                  <span className={`h-2.5 w-2.5 rounded-full ${enCurso ? "bg-white" : columna.dot}`} />
+                  <h2 className={`font-bold ${enCurso ? "text-base text-white" : "text-sm text-slate-700"}`}>
+                    {columna.titulo}
+                    {enCurso && <span className="ml-2 text-[11px] font-medium text-blue-100">lo que el equipo está haciendo ahora</span>}
+                  </h2>
                   <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-slate-500">
-                    {tareasColumna.length}
+                    {tareasColumna.length + proyectosColumna.length}
                   </span>
                 </div>
                 <div className={`h-1 w-8 rounded-full ${columna.barra}`} />
               </header>
 
-              <div className="max-h-[540px] flex-1 space-y-3 overflow-y-auto p-3">
-                {tareasColumna.map((tarea) => {
+              <div className={`max-h-[640px] flex-1 overflow-y-auto p-3 ${enCurso ? "grid content-start gap-3 sm:grid-cols-2" : "space-y-3"}`}>
+                {tareasColumna.map((tarea, indice) => {
+                  const anterior = tareasColumna[indice - 1];
+                  const nuevoGrupo = resumenProyectos && (indice === 0 || anterior.proyectoId !== tarea.proyectoId);
+                  const proyectoGrupo = tarea.proyectoId ? proyectoPorId.get(tarea.proyectoId) : null;
                   const completada = tarea.columna === "completado";
                   const urgencia = calcularUrgencia(tarea.fechaLimite);
                   const esAsignado = Boolean(usuario && tarea.responsableId === usuario.id);
@@ -560,8 +620,16 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
                   );
 
                   return (
+                    <Fragment key={tarea.id}>
+                    {nuevoGrupo &&
+                      (proyectoGrupo ? (
+                        encabezadoProyecto(proyectoGrupo)
+                      ) : (
+                        <p className="rounded-lg border border-l-4 border-slate-200 border-l-sky-400 bg-sky-50/70 px-3 py-2 text-xs font-bold text-sky-800">
+                          Tareas libres (sin proyecto)
+                        </p>
+                      ))}
                     <article
-                      key={tarea.id}
                       className={`group rounded-lg border border-l-4 bg-white p-3 shadow-sm transition hover:shadow-md ${
                         completada ? "border-l-emerald-400 opacity-90" : BORDE_URGENCIA[urgencia.nivel]
                       }`}
@@ -712,10 +780,28 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
                         </button>
                       )}
                     </article>
+                    </Fragment>
                   );
                 })}
 
-                {tareasColumna.length === 0 && (
+                {resumenProyectos && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("projects")}
+                    className="w-full rounded-lg border border-dashed border-slate-300 px-3 py-2 text-[11px] font-semibold text-slate-500 transition hover:border-[#EA580C] hover:text-[#C2410C]"
+                  >
+                    Ir a Proyectos
+                  </button>
+                )}
+
+                {proyectosColumna.length > 0 && (
+                  <div className="space-y-2 border-t border-dashed border-slate-300 pt-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Proyectos sin tareas por hacer</p>
+                    {proyectosColumna.map((proyecto) => encabezadoProyecto(proyecto, true))}
+                  </div>
+                )}
+
+                {tareasColumna.length === 0 && proyectosColumna.length === 0 && (
                   <p className="rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-xs text-slate-400">
                     No hay tareas en esta columna
                   </p>
@@ -742,7 +828,9 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
                 <p className="text-xs text-slate-500">
                   {tableroElegido?.faseNombre
                     ? `Se agregará al tablero de la fase ${tableroElegido.faseNombre}.`
-                    : "Selecciona el proyecto y la fase donde vivirá la tarea."}
+                    : nueva.proyectoId === TAREA_LIBRE
+                      ? "Tarea libre, sin proyecto."
+                      : "Selecciona el proyecto y la fase, o crea una tarea libre."}
                 </p>
               </div>
               <button
@@ -756,28 +844,6 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
             </div>
 
             <form onSubmit={crearTarea} className="space-y-4 px-5 py-5">
-              {proyectos.length === 0 && (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-3">
-                  <p className="text-xs font-semibold text-amber-800">
-                    Primero debes registrar un proyecto.
-                  </p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-amber-700">
-                    Toda tarea debe quedar relacionada con un proyecto. Créalo en el módulo
-                    Proyectos y vuelve a intentarlo.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMostrarFormulario(false);
-                      onNavigate("projects");
-                    }}
-                    className="mt-2 inline-flex items-center gap-1 rounded-lg bg-[#C2410C] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#9A3412]"
-                  >
-                    Ir a Proyectos
-                  </button>
-                </div>
-              )}
-
               <div className="space-y-1.5">
                 <label htmlFor="proyecto-tarea" className="text-xs font-semibold text-slate-700">
                   Proyecto <span className="text-red-500">*</span>
@@ -798,6 +864,7 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
                   className={campoCls}
                 >
                   <option value="">Selecciona un proyecto</option>
+                  <option value={TAREA_LIBRE}>Tarea libre (sin proyecto)</option>
                   {proyectos.map((proyecto) => (
                     <option key={proyecto.id} value={proyecto.id}>
                       {proyecto.id} · {proyecto.nombre}
@@ -806,6 +873,15 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
                 </select>
               </div>
 
+              {nueva.proyectoId === TAREA_LIBRE && (
+                <p className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] leading-relaxed text-sky-800">
+                  Tarea libre: no pertenece a ningún proyecto ni al EDT, pero tiene responsable,
+                  fecha límite, comentarios, evidencias, revisión y aprobación como cualquier otra.
+                </p>
+              )}
+
+              {nueva.proyectoId !== TAREA_LIBRE && (
+              <>
               <div className="space-y-1.5">
                 <label htmlFor="tablero-tarea" className="text-xs font-semibold text-slate-700">
                   Fase / tablero <span className="text-red-500">*</span>
@@ -876,6 +952,8 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
                   solos.
                 </p>
               </div>
+              </>
+              )}
 
               <div className="space-y-1.5">
                 <label htmlFor="titulo" className="text-xs font-semibold text-slate-700">
@@ -992,7 +1070,7 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
                 </button>
                 <button
                   type="submit"
-                  disabled={guardando || proyectos.length === 0}
+                  disabled={guardando}
                   className="rounded-lg bg-[#C2410C] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#9A3412] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {guardando ? "Guardando…" : "Crear tarea"}
@@ -1017,5 +1095,77 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
         />
       )}
     </div>
+  );
+}
+
+/** Resumen para el jefe: quién tiene qué pendiente (en curso, por hacer, en revisión y vencidas). */
+function PendientesPorResponsable({
+  tareas,
+  activo,
+  onElegir,
+}: {
+  tareas: TareaTablero[];
+  activo: string;
+  onElegir: (nombre: string) => void;
+}) {
+  const filas = useMemo(() => {
+    const mapa = new Map<string, { nombre: string; foto: string | null; enCurso: number; porHacer: number; enRevision: number; vencidas: number; proxima: string | null }>();
+    for (const t of tareas) {
+      if (t.columna === "completado") continue;
+      const nombre = t.responsable || "Sin asignar";
+      const fila = mapa.get(nombre) ?? { nombre, foto: t.responsableFoto ?? null, enCurso: 0, porHacer: 0, enRevision: 0, vencidas: 0, proxima: null };
+      if (t.columna === "en-curso") fila.enCurso += 1;
+      else if (t.columna === "por-hacer") fila.porHacer += 1;
+      else if (t.columna === "en-revision") fila.enRevision += 1;
+      if (calcularUrgencia(t.fechaLimite).nivel === "morado") fila.vencidas += 1;
+      if (t.fechaLimite && (!fila.proxima || t.fechaLimite < fila.proxima)) fila.proxima = t.fechaLimite;
+      mapa.set(nombre, fila);
+    }
+    return [...mapa.values()].sort((a, b) => b.vencidas - a.vencidas || b.enCurso - a.enCurso || b.porHacer - a.porHacer);
+  }, [tareas]);
+
+  if (!filas.length) return null;
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-bold text-slate-800">Pendientes por responsable</h2>
+        <p className="text-[11px] text-slate-400">Clic en una persona para ver solo sus tareas; otro clic quita el filtro.</p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] text-xs">
+          <thead>
+            <tr className="border-b border-slate-200 text-left text-[10px] uppercase tracking-wide text-slate-400">
+              <th className="py-2 pr-2">Responsable</th>
+              <th className="py-2 pr-2 text-right text-blue-700">En curso</th>
+              <th className="py-2 pr-2 text-right">Por hacer</th>
+              <th className="py-2 pr-2 text-right">En revisión</th>
+              <th className="py-2 pr-2 text-right text-purple-700">Vencidas</th>
+              <th className="py-2 text-right">Próximo vencimiento</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filas.map((f) => (
+              <tr
+                key={f.nombre}
+                onClick={() => onElegir(f.nombre)}
+                className={`cursor-pointer border-b border-slate-100 transition hover:bg-orange-50/60 ${activo === f.nombre ? "bg-orange-50" : ""}`}
+              >
+                <td className="py-2 pr-2">
+                  <span className="flex items-center gap-2">
+                    <AvatarResponsable nombre={f.nombre} fotoUrl={f.foto} />
+                    <span className="font-semibold text-slate-700">{f.nombre}</span>
+                  </span>
+                </td>
+                <td className="py-2 pr-2 text-right text-sm font-bold text-blue-700">{f.enCurso}</td>
+                <td className="py-2 pr-2 text-right">{f.porHacer}</td>
+                <td className="py-2 pr-2 text-right">{f.enRevision}</td>
+                <td className={`py-2 pr-2 text-right font-bold ${f.vencidas ? "text-purple-700" : "text-slate-300"}`}>{f.vencidas}</td>
+                <td className="py-2 text-right text-slate-500">{f.proxima ? fechaCorta(f.proxima) : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

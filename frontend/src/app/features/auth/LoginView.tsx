@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck } from "lucide-react";
 import logoSei from "../../../assets/brand/logo-sei.png";
+import logoApilado from "../../../assets/brand/logo-apilado.png";
 import { api, ApiError } from "../../api/client";
 import { AVISO_SESION_INACTIVA, useAuth } from "../../auth/AuthProvider";
 import { BotonTema } from "../../components/ControlTema";
@@ -47,6 +48,10 @@ const campoCls =
 export function LoginView() {
   const { iniciarSesion, verificar2fa } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Tras iniciar sesión se vuelve a la página que se pidió (enlace directo a un proyecto, por ejemplo).
+  const desdeSolicitado = (location.state as { desde?: string } | null)?.desde;
+  const destino = desdeSolicitado && desdeSolicitado.startsWith("/") && !desdeSolicitado.startsWith("//") ? desdeSolicitado : "/";
   const [params] = useSearchParams();
   const { tema, alternar } = useTema();
 
@@ -86,7 +91,7 @@ export function LoginView() {
         setPaso("codigo");
         return;
       }
-      navigate("/", { replace: true });
+      navigate(destino, { replace: true });
     } catch (e) {
       setErrorLocal(
         e instanceof ApiError ? e.message : "No se pudo iniciar sesión. Inténtalo de nuevo.",
@@ -103,7 +108,7 @@ export function LoginView() {
 
     try {
       await verificar2fa(codigo);
-      navigate("/", { replace: true });
+      navigate(destino, { replace: true });
     } catch (e) {
       setErrorLocal(
         e instanceof ApiError ? e.message : "No se pudo verificar el código. Inténtalo de nuevo.",
@@ -133,9 +138,9 @@ export function LoginView() {
         <div className="relative">
           <div className="inline-flex rounded-sm border border-white/15 bg-[#FFFFFF] px-5 py-4 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.65)]">
             <img
-              src={logoSei}
-              alt="Sebastián Escandón · Ingeniero Civil"
-              className="h-24 w-auto"
+              src={logoApilado}
+              alt="SE Ingeniería S.A.S."
+              className="h-32 w-auto"
             />
           </div>
 
@@ -171,8 +176,8 @@ export function LoginView() {
           <div className="mb-8 flex items-center justify-between lg:hidden">
             <img
               src={logoSei}
-              alt="Sebastián Escandón · Ingeniero Civil"
-              className="h-16 w-auto"
+              alt="SE Ingeniería S.A.S."
+              className="h-12 w-auto"
             />
             <div className="flex items-center gap-2">
               <span className="sei-label bg-[#F39200]/15 px-3 py-1 text-[#9A3412]">SEI</span>
@@ -258,7 +263,7 @@ export function LoginView() {
                   role="status"
                   className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800"
                 >
-                  Tu sesión se cerró tras 10 minutos de inactividad. Ingresa de nuevo.
+                  Tu sesión se cerró tras 1 hora de inactividad. Ingresa de nuevo.
                 </p>
               )}
 

@@ -1,4 +1,4 @@
-import { pool, type Db } from "../db.js";
+import { pool, withTx, type Db } from "../db.js";
 import {
   CAMPOS_FORMATO,
   type CambiosFormato,
@@ -98,12 +98,44 @@ export class FormatosRepositorio {
 
   async listarRegistros(formatoId: string): Promise<RegistroFila[]> {
     const { rows } = await this.db.query<RegistroFila>(
-      `SELECT id, valores, diligenciado_por AS "diligenciadoPor", creado_en AS "creadoEn"
+      `SELECT id, valores, orden, diligenciado_por AS "diligenciadoPor", creado_en AS "creadoEn"
          FROM formatos_registros WHERE formato_id = $1
-         ORDER BY creado_en DESC, id`,
+         ORDER BY orden NULLS LAST, creado_en, id`,
       [formatoId],
     );
     return rows;
+  }
+
+  /** Aplica en una transacción los cambios del modo tabla (crear, editar y eliminar filas). */
+  async sincronizarRegistros(
+    formatoId: string,
+    cambios: { crear: Array<{ id: string; valores: Record<string, string>; orden: number }>; actualizar: Array<{ id: string; valores: Record<string, string>; orden: number }>; eliminar: string[] },
+    usuario: string,
+  ): Promise<{ creados: number; actualizados: number; eliminados: number }> {
+    return withTx(async (db) => {
+      let eliminados = 0;
+      if (cambios.eliminar.length) {
+        const r = await db.query("DELETE FROM formatos_registros WHERE formato_id = $1 AND id = ANY($2::text[])", [formatoId, cambios.eliminar]);
+        eliminados = r.rowCount ?? 0;
+      }
+      let actualizados = 0;
+      for (const fila of cambios.actualizar) {
+        const r = await db.query(
+          `UPDATE formatos_registros SET valores = $3::jsonb, orden = $4, actualizado_en = now()
+            WHERE formato_id = $1 AND id = $2`,
+          [formatoId, fila.id, JSON.stringify(fila.valores), fila.orden],
+        );
+        actualizados += r.rowCount ?? 0;
+      }
+      for (const fila of cambios.crear) {
+        await db.query(
+          `INSERT INTO formatos_registros (id, formato_id, valores, diligenciado_por, orden)
+           VALUES ($1, $2, $3::jsonb, $4, $5)`,
+          [fila.id, formatoId, JSON.stringify(fila.valores), usuario, fila.orden],
+        );
+      }
+      return { creados: cambios.crear.length, actualizados, eliminados };
+    });
   }
 
   async crearRegistro(

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   ClipboardList,
   Download,
@@ -16,14 +16,21 @@ import {
   api,
   fechaCorta,
   type FormatoApi,
-  type RegistroFormatoApi,
   type ValorReferenciaApi,
   type ValorTablaApi,
 } from "../../api/client";
 import { useAuth } from "../../auth/AuthProvider";
 import { SectionHero } from "../../components/SectionHero";
 import { CargandoModule, ErrorModule } from "../../components/DataState";
-import { normalizarEtiqueta } from "./normalizarEtiqueta";
+import { DiligenciarFormato } from "./DiligenciarFormato";
+import { esAdministrativo, esExterno } from "../../lib/permisos";
+
+/** Plantillas Excel en blanco de los formatos de presupuesto (misma forma que los libros de referencia). */
+const PLANTILLAS_FORMATO: Record<string, { archivo: string; etiqueta: string }> = {
+  "formato-referencia-ppto-contraste": { archivo: "PPTO_contraste_precios_plantilla.xlsx", etiqueta: "Plantilla Excel" },
+  "formato-referencia-ppto-capitulos": { archivo: "PPTO_capitulos_APU_plantilla.xlsx", etiqueta: "Plantilla Excel" },
+  "formato-referencia-apu": { archivo: "PPTO_capitulos_APU_plantilla.xlsx", etiqueta: "Plantilla Excel" },
+};
 
 const AnalizarValorModal = lazy(() => import("./AnalizarValorModal").then((m) => ({ default: m.AnalizarValorModal })));
 const ValorPreviewModal = lazy(() => import("./ValorPreviewModal").then((m) => ({ default: m.ValorPreviewModal })));
@@ -40,7 +47,9 @@ const TAMANO_LEGIBLE = (bytes: number) => {
 
 export function FormatosView() {
   const { usuario } = useAuth();
-  const esAdmin = usuario?.rol === "admin";
+  const esAdmin = esAdministrativo(usuario?.rol);
+  // Un externo solo ve y descarga los formatos (sin diligenciar registros internos).
+  const externo = esExterno(usuario?.rol);
   const [valores, setValores] = useState<ValorReferenciaApi[] | null>(null);
   const [formatos, setFormatos] = useState<FormatoApi[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +76,20 @@ export function FormatosView() {
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  const descargarFormato = async (formato: FormatoApi) => {
+    try {
+      const { archivo, nombre } = await api.exportarFormato(formato.id, { filas: [] });
+      const url = URL.createObjectURL(archivo);
+      const enlace = document.createElement("a");
+      enlace.href = url;
+      enlace.download = nombre;
+      enlace.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      mostrarAviso(e instanceof Error ? e.message : "No se pudo descargar el formato.");
+    }
+  };
 
   const mostrarAviso = (mensaje: string) => {
     setAviso(mensaje);
@@ -273,15 +296,41 @@ export function FormatosView() {
                     {formato.valorNombre ? ` · basado en “${formato.valorNombre}”` : ""} ·{" "}
                     {formato.totalRegistros} registro(s)
                   </p>
+                  {formato.descripcion && PLANTILLAS_FORMATO[formato.id] && (
+                    <p className="mt-0.5 line-clamp-2 text-[11px] text-gray-400">{formato.descripcion}</p>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setFormatoActivo(formato)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#C2410C]/10 px-3 py-1.5 text-xs font-bold text-[#C2410C] transition-colors hover:bg-[#C2410C]/20"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  Diligenciar
-                </button>
+                {PLANTILLAS_FORMATO[formato.id] && (
+                  <a
+                    href={`${import.meta.env.BASE_URL}plantillas/${PLANTILLAS_FORMATO[formato.id].archivo}`}
+                    download
+                    title="Descargar la estructura en Excel para llenarla fuera de la plataforma"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    {PLANTILLAS_FORMATO[formato.id].etiqueta}
+                  </a>
+                )}
+                {externo ? (
+                  <button
+                    type="button"
+                    onClick={() => void descargarFormato(formato)}
+                    title="Descargar el formato en Excel"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#C2410C]/10 px-3 py-1.5 text-xs font-bold text-[#C2410C] transition-colors hover:bg-[#C2410C]/20"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Descargar Excel
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setFormatoActivo(formato)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#C2410C]/10 px-3 py-1.5 text-xs font-bold text-[#C2410C] transition-colors hover:bg-[#C2410C]/20"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    Diligenciar
+                  </button>
+                )}
                 {esAdmin && (
                   <button
                     type="button"
@@ -377,14 +426,13 @@ export function FormatosView() {
       )}
 
       {formatoActivo && (
-        <ModalDiligenciar
+        <DiligenciarFormato
           formato={formatoActivo}
-          onCerrar={() => setFormatoActivo(null)}
-          onListo={(mensaje) => {
+          onCerrar={() => {
             setFormatoActivo(null);
-            mostrarAviso(mensaje);
             void cargar();
           }}
+          onGuardado={(mensaje) => mostrarAviso(mensaje)}
         />
       )}
     </div>
@@ -750,242 +798,3 @@ function ModalFormato({
   );
 }
 
-function ModalDiligenciar({
-  formato,
-  onCerrar,
-  onListo,
-}: {
-  formato: FormatoApi;
-  onCerrar: () => void;
-  onListo: (mensaje: string) => void;
-}) {
-  const [valores, setValores] = useState<Record<string, string>>(() =>
-    Object.fromEntries(formato.campos.map((c) => [c, ""])),
-  );
-  const [registros, setRegistros] = useState<RegistroFormatoApi[] | null>(null);
-  const [cargando, setCargando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [tablas, setTablas] = useState<ValorTablaApi[]>([]);
-  const [prellenar, setPrellenar] = useState(false);
-  const [tablaId, setTablaId] = useState("");
-  const [filas, setFilas] = useState<string[][] | null>(null);
-  const [busqueda, setBusqueda] = useState("");
-  const [avisoTabla, setAvisoTabla] = useState<string | null>(null);
-
-  useEffect(() => {
-    api
-      .registrosFormato(formato.id)
-      .then((r) => setRegistros(r.registros))
-      .catch(() => setRegistros([]));
-  }, [formato.id]);
-
-  useEffect(() => {
-    if (!formato.valorId) {
-      setTablas([]);
-      return;
-    }
-    let cancelado = false;
-    api
-      .valorTablas(formato.valorId)
-      .then(({ tablas: lista }) => {
-        if (cancelado) return;
-        setTablas(lista);
-        setTablaId(lista[0]?.id ?? "");
-      })
-      .catch(() => {
-        if (!cancelado) setTablas([]);
-      });
-    return () => {
-      cancelado = true;
-    };
-  }, [formato.valorId]);
-
-  async function cargarFilas(id: string) {
-    if (!formato.valorId) return;
-    setTablaId(id);
-    setFilas(null);
-    setBusqueda("");
-    try {
-      const { tabla } = await api.valorTablaFilas(formato.valorId, id);
-      setFilas(tabla.filas);
-    } catch {
-      setFilas([]);
-    }
-  }
-
-  const alternarPrellenar = () => {
-    const abriendo = !prellenar;
-    setPrellenar(abriendo);
-    if (abriendo && tablaId && filas === null) void cargarFilas(tablaId);
-  };
-
-  const filasFiltradas = useMemo(() => {
-    if (!filas) return [];
-    const consulta = normalizarEtiqueta(busqueda);
-    const lista = consulta
-      ? filas.filter((fila) => fila.some((valor) => normalizarEtiqueta(valor).includes(consulta)))
-      : filas;
-    return lista.slice(0, 40);
-  }, [filas, busqueda]);
-
-  const aplicarFila = (fila: string[]) => {
-    const tabla = tablas.find((item) => item.id === tablaId);
-    if (!tabla) return;
-    const siguientes = { ...valores };
-    let aplicados = 0;
-    for (const campo of formato.campos) {
-      const indice = tabla.columnas.findIndex(
-        (columna) => normalizarEtiqueta(columna.etiqueta) === normalizarEtiqueta(campo),
-      );
-      if (indice >= 0 && fila[indice] !== undefined) {
-        siguientes[campo] = fila[indice];
-        aplicados++;
-      }
-    }
-    setValores(siguientes);
-    setAvisoTabla(`Se prellenaron ${aplicados} de ${formato.campos.length} campo(s).`);
-  };
-
-  const enviar = async (e: FormEvent) => {
-    e.preventDefault();
-    const vacios = formato.campos.filter((c) => !valores[c]?.trim());
-    if (vacios.length) {
-      setError(`Campos vacíos: ${vacios.join(", ")}`);
-      return;
-    }
-    setCargando(true);
-    setError(null);
-    try {
-      await api.crearRegistroFormato(formato.id, valores);
-      onListo(`Registro de “${formato.nombre}” guardado correctamente.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo guardar el registro");
-    } finally {
-      setCargando(false);
-    }
-  };
-
-  return (
-    <Modal titulo={formato.nombre} onCerrar={onCerrar}>
-      {formato.descripcion && <p className="mb-4 text-xs text-gray-500">{formato.descripcion}</p>}
-      {formato.valorNombre && (
-        <p className="mb-4 rounded-lg bg-orange-50 px-3 py-2 text-xs font-semibold text-[#9A3412]">
-          Se diligencia con base en: {formato.valorNombre}
-        </p>
-      )}
-
-      {formato.valorId && tablas.length > 0 && (
-        <div className="mb-4 rounded-xl border border-[#C2410C]/20 bg-orange-50/70 px-3 py-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-bold text-[#9A3412]">Prellenar desde tabla analizada</p>
-            <button
-              type="button"
-              onClick={alternarPrellenar}
-              className="text-xs font-bold text-[#C2410C] underline"
-            >
-              {prellenar ? "Ocultar" : "Abrir"}
-            </button>
-          </div>
-          {prellenar && (
-            <div className="mt-2 space-y-2">
-              {tablas.length > 1 && (
-                <select
-                  value={tablaId}
-                  onChange={(e) => void cargarFilas(e.target.value)}
-                  className={INPUT}
-                >
-                  {tablas.map((tabla) => (
-                    <option key={tabla.id} value={tabla.id}>
-                      {tabla.hoja} · {tabla.totalFilas} fila(s)
-                    </option>
-                  ))}
-                </select>
-              )}
-              <input
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar en la tabla…"
-                className={INPUT}
-              />
-              {filas === null ? (
-                <p className="text-xs text-gray-500">Cargando filas…</p>
-              ) : filasFiltradas.length === 0 ? (
-                <p className="text-xs text-gray-500">Sin filas que coincidan.</p>
-              ) : (
-                <ul className="max-h-48 space-y-1 overflow-y-auto">
-                  {filasFiltradas.map((fila, indice) => (
-                    <li key={indice}>
-                      <button
-                        type="button"
-                        onClick={() => aplicarFila(fila)}
-                        className="w-full rounded-lg bg-white px-2 py-1.5 text-left text-[11px] text-gray-600 transition-colors hover:bg-[#C2410C]/10"
-                      >
-                        {fila.filter(Boolean).slice(0, 3).join(" · ") || "(fila vacía)"}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {avisoTabla && (
-                <p className="text-[11px] font-semibold text-[#9A3412]">{avisoTabla}</p>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      <form onSubmit={enviar} className="space-y-4">
-        {formato.campos.map((campo) => (
-          <div key={campo}>
-            <label className="mb-1 block text-xs font-bold text-gray-600">{campo}</label>
-            <textarea
-              value={valores[campo] ?? ""}
-              onChange={(e) => setValores((prev) => ({ ...prev, [campo]: e.target.value }))}
-              rows={2}
-              className={INPUT}
-              maxLength={2000}
-            />
-          </div>
-        ))}
-        {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={cargando}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#C2410C] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#9A3412] disabled:opacity-50"
-          >
-            <Send className="h-3.5 w-3.5" />
-            {cargando ? "Guardando…" : "Guardar registro"}
-          </button>
-        </div>
-      </form>
-
-      <div className="mt-6 border-t border-gray-100 pt-4">
-        <h4 className="mb-2 text-xs font-bold text-gray-600">
-          Registros anteriores ({registros?.length ?? 0})
-        </h4>
-        {registros === null ? (
-          <p className="text-xs text-gray-400">Cargando…</p>
-        ) : registros.length === 0 ? (
-          <p className="text-xs text-gray-400">Todavía no hay registros de este formato.</p>
-        ) : (
-          <ul className="max-h-48 space-y-2 overflow-y-auto">
-            {registros.map((registro) => (
-              <li key={registro.id} className="rounded-lg bg-gray-50 px-3 py-2">
-                <p className="text-[11px] font-semibold text-gray-500">
-                  {registro.diligenciadoPor} · {fechaCorta(registro.creadoEn)}
-                </p>
-                <p className="mt-1 line-clamp-2 text-xs text-gray-600">
-                  {formato.campos
-                    .slice(0, 3)
-                    .map((c) => `${c}: ${registro.valores[c] ?? "—"}`)
-                    .join(" · ")}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </Modal>
-  );
-}

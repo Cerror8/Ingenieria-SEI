@@ -1,12 +1,89 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { pool } from "../db.js";
 import { carpetaConstruccionActual } from "./estructura.js";
+import { sembrarFormatosPresupuesto } from "./formatosPresupuesto.js";
+
+// database/init queda tres niveles arriba tanto desde src/lib como desde dist/lib.
+const DIRECTORIO_INIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../database/init");
+const ARCHIVOS_INIT = ["01_schema.sql", "02_dominio.sql", "03_seed.sql"];
+
+/** Base recién creada (local, Neon o Vercel): crea las tablas con los SQL de database/init. */
+async function crearBaseSiEstaVacia() {
+  const { rows } = await pool.query<{ existe: boolean }>(
+    // Sin esquema fijo: respeta el search_path (app, public), donde viven las tablas.
+    "SELECT to_regclass('proyectos') IS NOT NULL AS existe",
+  );
+  if (rows[0]?.existe) return;
+  console.log("[esquema] Base vacía: creando tablas desde database/init…");
+  for (const archivo of ARCHIVOS_INIT) {
+    const sql = await readFile(path.join(DIRECTORIO_INIT, archivo), "utf8");
+    await pool.query(sql);
+  }
+  console.log("[esquema] Tablas creadas.");
+}
 
 let preparacion: Promise<void> | null = null;
+
+// Llave del candado de Postgres que serializa la preparación del esquema entre instancias.
+const CANDADO_ESQUEMA = 72_014_030;
+
+/**
+ * Versión del esquema. Si la base ya está en esta versión, el arranque en frío no corre
+ * ningún ALTER TABLE (solo una consulta). Súbela cada vez que agregues un cambio de esquema.
+ */
+export const ESQUEMA_VERSION = "2026-12-28.1";
+
+async function versionAplicada(consulta: { query: typeof pool.query }): Promise<string | null> {
+  try {
+    const { rows } = await consulta.query<{ version: string }>("SELECT version FROM esquema_version WHERE id = 1");
+    return rows[0]?.version ?? null;
+  } catch {
+    return null; // La tabla aún no existe.
+  }
+}
 
 // Columnas agregadas después de la creación inicial; idempotente para bases ya existentes.
 export function asegurarEsquema(): Promise<void> {
   if (!preparacion) {
     preparacion = (async () => {
+      // Camino rápido: la base ya está al día.
+      if ((await versionAplicada(pool)) === ESQUEMA_VERSION) return;
+      // Un candado de Postgres serializa la preparación entre instancias: en Vercel varias
+      // funciones arrancan a la vez y, sin él, los mismos ALTER TABLE chocaban
+      // («constraint ... already exists», «duplicate key ... pg_type_typname_nsp_index»).
+      const candado = await pool.connect();
+      try {
+        await candado.query("SELECT pg_advisory_lock($1)", [CANDADO_ESQUEMA]);
+        // Otra instancia pudo terminar la preparación mientras esperábamos el candado.
+        if ((await versionAplicada(candado as unknown as { query: typeof pool.query })) !== ESQUEMA_VERSION) {
+          await prepararEsquema();
+          await prepararRolesYMiembros();
+          await candado.query(
+            "CREATE TABLE IF NOT EXISTS esquema_version (id INT PRIMARY KEY, version TEXT NOT NULL, aplicado_en TIMESTAMPTZ NOT NULL DEFAULT now())",
+          );
+          await candado.query(
+            `INSERT INTO esquema_version (id, version) VALUES (1, $1)
+             ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, aplicado_en = now()`,
+            [ESQUEMA_VERSION],
+          );
+        }
+      } finally {
+        await candado.query("SELECT pg_advisory_unlock($1)", [CANDADO_ESQUEMA]).catch(() => undefined);
+        candado.release();
+      }
+    })().catch((error) => {
+      preparacion = null;
+      throw error;
+    });
+  }
+  return preparacion;
+}
+
+// Columnas agregadas después de la creación inicial; idempotente para bases ya existentes.
+async function prepararEsquema(): Promise<void> {
+      await crearBaseSiEstaVacia();
       await pool.query("ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS estructura TEXT");
       await pool.query("ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS nombre_corto TEXT NOT NULL DEFAULT ''");
       await pool.query("ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS numero_contrato TEXT NOT NULL DEFAULT ''");
@@ -81,32 +158,40 @@ export function asegurarEsquema(): Promise<void> {
       }
 
       // El CHECK original sólo admitía cinco estados; se reemplaza sin perder filas.
+      // Sólo se toca la tabla si el CHECK vigente no es el actual: evita bloquear
+      // «proyectos» en cada arranque en frío.
       await pool.query(`
         DO $$
         DECLARE restriccion record;
         BEGIN
-          FOR restriccion IN
-            SELECT conname FROM pg_constraint
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint
              WHERE conrelid = 'proyectos'::regclass
-               AND contype = 'c'
-               AND pg_get_constraintdef(oid) LIKE '%estado%'
-          LOOP
-            EXECUTE format('ALTER TABLE proyectos DROP CONSTRAINT %I', restriccion.conname);
-          END LOOP;
+               AND conname = 'proyectos_estado_check'
+               AND pg_get_constraintdef(oid) LIKE '%En ejecución, modificado%'
+               AND pg_get_constraintdef(oid) LIKE '%Cerrado%'
+          ) THEN
+            FOR restriccion IN
+              SELECT conname FROM pg_constraint
+               WHERE conrelid = 'proyectos'::regclass
+                 AND contype = 'c'
+                 AND pg_get_constraintdef(oid) LIKE '%estado%'
+            LOOP
+              EXECUTE format('ALTER TABLE proyectos DROP CONSTRAINT %I', restriccion.conname);
+            END LOOP;
+            ALTER TABLE proyectos ADD CONSTRAINT proyectos_estado_check
+              CHECK (estado IN (
+                'En formulación',
+                'En ejecución',
+                'En ejecución, prorrogado en tiempo',
+                'En ejecución, adición presupuestal',
+                'En ejecución, modificado',
+                'Suspendido',
+                'Finalizado',
+                'Cerrado'
+              ));
+          END IF;
         END $$;
-      `);
-      await pool.query(`
-        ALTER TABLE proyectos ADD CONSTRAINT proyectos_estado_check
-          CHECK (estado IN (
-            'En formulación',
-            'En ejecución',
-            'En ejecución, prorrogado en tiempo',
-            'En ejecución, adición presupuestal',
-            'En ejecución, modificado',
-            'Suspendido',
-            'Finalizado',
-            'Cerrado'
-          ))
       `);
 
       // Reordenó «Control de obra»: anticipo salió del presupuesto y las fases se renumeraron.
@@ -561,6 +646,24 @@ END $$;
       await pool.query("ALTER TABLE proyecto_presupuesto_movimientos ADD COLUMN IF NOT EXISTS pago_extra BIGINT NOT NULL DEFAULT 0 CHECK (pago_extra >= 0)");
       await pool.query("ALTER TABLE proyecto_presupuesto_movimientos ADD COLUMN IF NOT EXISTS linea_presupuesto_id UUID REFERENCES proyecto_presupuesto_lineas(id) ON DELETE SET NULL");
       await pool.query("CREATE INDEX IF NOT EXISTS ix_presupuesto_movimientos_linea ON proyecto_presupuesto_movimientos (linea_presupuesto_id)");
+      // Componente del APU al que corresponde el gasto (Material, Equipo, Mano de obra, Transporte) y el insumo.
+      await pool.query("ALTER TABLE proyecto_presupuesto_movimientos ADD COLUMN IF NOT EXISTS grupo_apu TEXT");
+      await pool.query("ALTER TABLE proyecto_presupuesto_movimientos ADD COLUMN IF NOT EXISTS insumo_apu TEXT NOT NULL DEFAULT ''");
+      // Número de soporte consecutivo por proyecto y PDF de la factura de cada movimiento.
+      await pool.query(`ALTER TABLE proyecto_presupuesto_movimientos
+        ADD COLUMN IF NOT EXISTS numero_soporte INT,
+        ADD COLUMN IF NOT EXISTS factura_ruta TEXT,
+        ADD COLUMN IF NOT EXISTS factura_nombre TEXT,
+        ADD COLUMN IF NOT EXISTS factura_mime TEXT,
+        ADD COLUMN IF NOT EXISTS tipo_soporte TEXT NOT NULL DEFAULT ''`);
+      await pool.query(`UPDATE proyecto_presupuesto_movimientos SET tipo_soporte = 'Factura electrónica'
+         WHERE factura_electronica AND tipo_soporte = ''`);
+      await pool.query(`UPDATE proyecto_presupuesto_movimientos m SET numero_soporte = n.numero
+          FROM (SELECT id, proyecto_id,
+                       COALESCE((SELECT MAX(numero_soporte) FROM proyecto_presupuesto_movimientos x WHERE x.proyecto_id = y.proyecto_id), 0)
+                       + ROW_NUMBER() OVER (PARTITION BY proyecto_id ORDER BY fecha, creado_en, id) AS numero
+                  FROM proyecto_presupuesto_movimientos y WHERE numero_soporte IS NULL) n
+         WHERE m.id = n.id`);
       await pool.query(
         "CREATE INDEX IF NOT EXISTS ix_presupuesto_movimientos_fecha ON proyecto_presupuesto_movimientos (proyecto_id, fecha)",
       );
@@ -757,10 +860,190 @@ END $$;
           ]),
         ],
       );
-    })().catch((error) => {
-      preparacion = null;
-      throw error;
-    });
-  }
-  return preparacion;
+      // APU cargados desde un proyecto: pertenecen a ese proyecto y aparecen en "APU previas" de los demás.
+      await pool.query(
+        "ALTER TABLE catalogo_apu ADD COLUMN IF NOT EXISTS proyecto_id TEXT REFERENCES proyectos(id) ON DELETE CASCADE",
+      );
+      await pool.query("CREATE INDEX IF NOT EXISTS ix_catalogo_apu_proyecto ON catalogo_apu (proyecto_id)");
+      // Cantidades ejecutadas por ítem y corte semanal: base del "ejecutado según ítems" de la curva S.
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS proyecto_presupuesto_ejecucion (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          proyecto_id TEXT NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
+          linea_id UUID NOT NULL REFERENCES proyecto_presupuesto_lineas(id) ON DELETE CASCADE,
+          fecha DATE NOT NULL,
+          cantidad NUMERIC(16, 4) NOT NULL CHECK (cantidad >= 0),
+          observaciones TEXT NOT NULL DEFAULT '',
+          creado_por TEXT NOT NULL DEFAULT '',
+          creado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
+          UNIQUE (linea_id, fecha)
+        )
+      `);
+      await pool.query(
+        "CREATE INDEX IF NOT EXISTS ix_presupuesto_ejecucion_proyecto ON proyecto_presupuesto_ejecucion (proyecto_id, fecha)",
+      );
+      await sembrarFormatosPresupuesto();
+      // Registros de formatos diligenciados en modo tabla: orden de las filas como en el Excel.
+      await pool.query("ALTER TABLE formatos_registros ADD COLUMN IF NOT EXISTS orden INT");
+      await pool.query("ALTER TABLE formatos_registros ADD COLUMN IF NOT EXISTS actualizado_en TIMESTAMPTZ");
+      // La línea de interventoría siempre se especifica (de obra o de consultoría).
+      // Solo se corrigen los registros que quedaron con el valor genérico.
+      await pool.query(`
+        UPDATE proyectos
+           SET linea = CASE
+                 WHEN estructura = 'interventoria-consultoria' THEN 'Interventoría de consultoría'
+                 ELSE 'Interventoría de obra'
+               END
+         WHERE tipo_contrato = 'Interventoría' AND linea = 'Interventoría'
+      `);
+
+      // Oportunidades SECOP II (radar de procesos, filtros globales y avisos por usuario).
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS oportunidades_secop (
+          id                       TEXT PRIMARY KEY,
+          referencia               TEXT NOT NULL DEFAULT '',
+          entidad                  TEXT NOT NULL DEFAULT '',
+          nit_entidad              TEXT NOT NULL DEFAULT '',
+          departamento             TEXT NOT NULL DEFAULT '',
+          ciudad                   TEXT NOT NULL DEFAULT '',
+          objeto                   TEXT NOT NULL DEFAULT '',
+          descripcion              TEXT NOT NULL DEFAULT '',
+          modalidad                TEXT NOT NULL DEFAULT '',
+          tipo_contrato            TEXT NOT NULL DEFAULT '',
+          fase                     TEXT NOT NULL DEFAULT '',
+          estado                   TEXT NOT NULL DEFAULT '',
+          estado_apertura          TEXT NOT NULL DEFAULT '',
+          precio_base              NUMERIC(18, 0) NOT NULL DEFAULT 0,
+          duracion                 TEXT NOT NULL DEFAULT '',
+          fecha_publicacion        TIMESTAMPTZ,
+          fecha_ultima_publicacion TIMESTAMPTZ,
+          fecha_cierre             TIMESTAMPTZ,
+          categoria                TEXT NOT NULL DEFAULT '',
+          url                      TEXT NOT NULL DEFAULT '',
+          detectado_en             TIMESTAMPTZ NOT NULL DEFAULT now(),
+          actualizado_en           TIMESTAMPTZ NOT NULL DEFAULT now(),
+          decision                 TEXT NOT NULL DEFAULT 'Nueva'
+                                   CHECK (decision IN ('Nueva', 'En estudio', 'Vamos a ofertar', 'Descartada')),
+          decision_por             TEXT,
+          decision_en              TIMESTAMPTZ,
+          nota                     TEXT NOT NULL DEFAULT '',
+          ia_puntaje               INTEGER CHECK (ia_puntaje BETWEEN 0 AND 100),
+          ia_analisis              JSONB,
+          ia_modelo                TEXT,
+          ia_en                    TIMESTAMPTZ
+        )
+      `);
+      await pool.query(
+        "CREATE INDEX IF NOT EXISTS ix_oportunidades_publicacion ON oportunidades_secop (fecha_publicacion DESC)",
+      );
+      await pool.query(
+        "CREATE INDEX IF NOT EXISTS ix_oportunidades_detectado ON oportunidades_secop (detectado_en DESC)",
+      );
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS oportunidades_config (
+          id               INTEGER PRIMARY KEY CHECK (id = 1),
+          tipos            TEXT[] NOT NULL DEFAULT '{}',
+          departamentos    TEXT[] NOT NULL DEFAULT '{}',
+          palabras_clave   TEXT[] NOT NULL DEFAULT '{}',
+          excluir          TEXT[] NOT NULL DEFAULT '{}',
+          incluir_otros    BOOLEAN NOT NULL DEFAULT false,
+          ultima_sync      TIMESTAMPTZ,
+          ultimo_resultado JSONB,
+          actualizado_por  TEXT,
+          actualizado_en   TIMESTAMPTZ
+        )
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS oportunidades_vistas (
+          usuario_id UUID PRIMARY KEY REFERENCES usuarios(id) ON DELETE CASCADE,
+          visto_en   TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      // Fecha del documento de las evidencias de tareas (se pide al subir).
+      await pool.query("ALTER TABLE adjuntos_tarea ADD COLUMN IF NOT EXISTS fecha_documento DATE");
+      // Datos de contacto y logo del proyecto.
+      await pool.query("ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS correo_contacto TEXT NOT NULL DEFAULT ''");
+      await pool.query("ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS celular_contacto TEXT NOT NULL DEFAULT ''");
+      await pool.query("ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS logo_ruta TEXT");
+      await pool.query("ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS logo_mime TEXT");
+      // Carpetas y licitaciones: documentos personales y experiencia de contratación para propuestas.
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS licitacion_carpetas (
+          id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          seccion           TEXT NOT NULL CHECK (seccion IN ('personales', 'experiencia')),
+          padre_id          UUID REFERENCES licitacion_carpetas(id) ON DELETE CASCADE,
+          numero            TEXT NOT NULL,
+          nombre            TEXT NOT NULL,
+          apellidos         TEXT NOT NULL DEFAULT '',
+          nombres           TEXT NOT NULL DEFAULT '',
+          rol               TEXT NOT NULL DEFAULT '',
+          modalidad         TEXT,
+          tipo_contratista  TEXT,
+          contratista       TEXT NOT NULL DEFAULT '',
+          apodo             TEXT NOT NULL DEFAULT '',
+          lugar             TEXT NOT NULL DEFAULT '',
+          entidad           TEXT NOT NULL DEFAULT '',
+          numero_contrato   TEXT NOT NULL DEFAULT '',
+          objeto            TEXT NOT NULL DEFAULT '',
+          valor_contrato    NUMERIC(18,2),
+          fecha_terminacion DATE,
+          smmlv             NUMERIC(14,2),
+          creado_por        UUID REFERENCES usuarios(id) ON DELETE SET NULL,
+          creado_en         TIMESTAMPTZ NOT NULL DEFAULT now(),
+          actualizado_en    TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      await pool.query(
+        "CREATE INDEX IF NOT EXISTS ix_licitacion_carpetas_seccion ON licitacion_carpetas (seccion, padre_id)",
+      );
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS licitacion_archivos (
+          id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          carpeta_id      UUID NOT NULL REFERENCES licitacion_carpetas(id) ON DELETE CASCADE,
+          nombre          TEXT NOT NULL,
+          nombre_original TEXT NOT NULL DEFAULT '',
+          fecha_documento DATE NOT NULL,
+          ruta            TEXT NOT NULL,
+          mime            TEXT,
+          tamano          BIGINT,
+          creado_por      UUID REFERENCES usuarios(id) ON DELETE SET NULL,
+          creado_en       TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      await pool.query(
+        "CREATE INDEX IF NOT EXISTS ix_licitacion_archivos_carpeta ON licitacion_archivos (carpeta_id)",
+      );
+}
+
+// Roles nuevos (licitador, contador, externo) y acceso por proyecto para externos.
+// Solo se reemplaza el CHECK si todavía no incluye los roles nuevos.
+async function prepararRolesYMiembros(): Promise<void> {
+  await pool.query(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+         WHERE conrelid = 'usuarios'::regclass
+           AND conname = 'usuarios_rol_check'
+           AND pg_get_constraintdef(oid) LIKE '%externo%'
+      ) THEN
+        ALTER TABLE usuarios DROP CONSTRAINT IF EXISTS usuarios_rol_check;
+        ALTER TABLE usuarios ADD CONSTRAINT usuarios_rol_check
+          CHECK (rol IN ('admin', 'licitador', 'contador', 'usuario', 'externo'));
+      END IF;
+    END $$;
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS proyecto_miembros (
+      proyecto_id TEXT NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
+      usuario_id  UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+      acceso      TEXT NOT NULL DEFAULT 'lectura' CHECK (acceso IN ('lectura', 'edicion')),
+      asignado_por UUID REFERENCES usuarios(id) ON DELETE SET NULL,
+      creado_en   TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (proyecto_id, usuario_id)
+    )
+  `);
+  await pool.query(
+    "CREATE INDEX IF NOT EXISTS ix_proyecto_miembros_usuario ON proyecto_miembros (usuario_id)",
+  );
 }

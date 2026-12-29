@@ -40,6 +40,8 @@ export type AdjuntoNuevo = {
   ruta: string;
   mime: string | null;
   tamano: number;
+  /** Fecha del documento (la pide la interfaz al subir); por defecto, hoy. */
+  fechaDocumento: string | null;
 };
 
 export type AdjuntoArchivo = {

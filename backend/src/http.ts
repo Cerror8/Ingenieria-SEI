@@ -15,8 +15,17 @@ export const ah =
 
 export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction) {
   if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
-  if (err instanceof ZodError)
-    return res.status(400).json({ error: "Datos inválidos", detalles: err.flatten().fieldErrors });
+  if (err instanceof ZodError) {
+    // Mensaje con los campos exactos que fallaron, para que se vea en pantalla qué corregir.
+    const partes = err.issues.slice(0, 4).map((issue) => {
+      if (issue.code === "unrecognized_keys") {
+        return `campos no reconocidos (${issue.keys.join(", ")}): el backend que corre es de una versión anterior, reinícialo`;
+      }
+      const campo = issue.path.join(".");
+      return campo ? `${campo}: ${issue.message}` : issue.message;
+    });
+    return res.status(400).json({ error: `Datos inválidos — ${partes.join("; ")}`, detalles: err.flatten().fieldErrors });
+  }
 
   const e = err as { code?: string; constraint?: string; message?: string };
   if (e.code === "23505")

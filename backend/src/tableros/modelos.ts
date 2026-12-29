@@ -1,4 +1,5 @@
 import type { UsuarioSesion } from "../auth/session.js";
+import { esAdministrativo } from "../auth/permisos.js";
 import { HttpError } from "../http.js";
 
 export const PRIORIDADES = ["Alta", "Media", "Baja"] as const;
@@ -106,10 +107,12 @@ export type TableroResumen = {
   creadoPorNombre: string | null;
 };
 
+export const NOMBRE_TABLERO_LIBRE = "Tareas libres";
+
 export type DatosTarea = {
   titulo: string;
   descripcion: string;
-  proyectoId: string;
+  proyectoId: string | null;
   responsableId?: string | null;
   edtActividadId?: string | null;
   prioridad: PrioridadTarea;
@@ -129,7 +132,7 @@ export type CambiosTarea = {
 
 export function esGestor(usuario: UsuarioSesion, tarea: Tarea) {
   return (
-    usuario.rol === "admin" ||
+    esAdministrativo(usuario) ||
     tarea.creadoPor === usuario.id ||
     tarea.proyectoLiderId === usuario.id ||
     tarea.tableroCreadoPor === usuario.id

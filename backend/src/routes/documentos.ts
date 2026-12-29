@@ -1,4 +1,7 @@
 import crypto from "node:crypto";
+import { asegurarAccesoProyecto, esAdministrativo, puede, accesoEdicion } from "../auth/permisos.js";
+import { pool } from "../db.js";
+import { registrarAuditoria } from "../audit.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,7 +17,7 @@ import {
   numeroDocumentoSchema,
 } from "../documentos/modelos.js";
 import { ah, HttpError } from "../http.js";
-import { servirArchivo } from "../lib/almacen.js";
+import { eliminarArchivo, servirArchivo } from "../lib/almacen.js";
 import { carpetaSubidas } from "../lib/carpetas.js";
 
 const CARPETA = carpetaSubidas();
@@ -114,6 +117,9 @@ documentos.get(
       edtActividadId:
         typeof req.query.edtActividadId === "string" ? req.query.edtActividadId : null,
     };
+    // Un externo solo lista documentos de un proyecto asignado.
+    const usuario = res.locals.usuario as UsuarioSesion;
+    if (!puede(usuario, "todos_los_proyectos")) await asegurarAccesoProyecto(usuario, filtros.proyectoId);
     res.json(await servicio(res.locals).listar(filtros));
   }),
 );
@@ -127,6 +133,11 @@ documentos.post(
     try {
       if (!directo && !archivo) throw new HttpError(400, "Adjunta un archivo");
       const datos = documentoSchema.parse(req.body);
+      // Un externo solo sube a los proyectos donde tiene acceso de edición.
+      const actor = res.locals.usuario as UsuarioSesion;
+      if (actor.rol === "externo" && !(await accesoEdicion(actor.id, datos.proyectoId))) {
+        throw new HttpError(403, "Tu cuenta solo puede consultar este proyecto.");
+      }
       const resultado = await servicio(res.locals).crear(datos, {
         archivo,
         directo,
@@ -163,11 +174,48 @@ documentos.patch(
   }),
 );
 
+// Eliminar un documento (por ejemplo, si se subió el archivo equivocado): administrador o quien lo subió.
+documentos.delete(
+  "/:id",
+  ah(async (req, res) => {
+    const actor = res.locals.usuario as UsuarioSesion;
+    const { rows } = await pool.query<{
+      nombre: string; usuario: string; ruta: string | null; proyectoId: string; adjuntoTareaId: string | null;
+    }>(
+      `SELECT nombre, usuario, archivo_ruta AS ruta, proyecto_id AS "proyectoId", adjunto_tarea_id AS "adjuntoTareaId"
+         FROM documentos WHERE id = $1`,
+      [req.params.id],
+    );
+    const documento = rows[0];
+    if (!documento) throw new HttpError(404, "Documento no encontrado");
+    await asegurarAccesoProyecto(actor, documento.proyectoId);
+    if (!esAdministrativo(actor) && documento.usuario.trim().toLowerCase() !== actor.nombre.trim().toLowerCase()) {
+      throw new HttpError(403, "Solo quien subió el documento o un administrador puede eliminarlo.");
+    }
+    if (documento.adjuntoTareaId) {
+      // Es la copia de una evidencia de tarea: se borra la evidencia y con ella el documento.
+      await pool.query("DELETE FROM adjuntos_tarea WHERE id = $1", [documento.adjuntoTareaId]);
+    }
+    await pool.query("DELETE FROM documentos WHERE id = $1", [req.params.id]);
+    // Las evidencias de tareas guardan su ruta como «tareas/…» dentro de la misma carpeta de subidas.
+    if (documento.ruta) await eliminarArchivo(documento.ruta, CARPETA).catch(() => undefined);
+    await registrarAuditoria({
+      usuario: actor.nombre,
+      accion: "Eliminación",
+      entidad: "Documento",
+      registro: documento.nombre,
+      previo: `Proyecto ${documento.proyectoId}`,
+    });
+    res.json({ ok: true });
+  }),
+);
+
 documentos.get(
   "/zip",
   ah(async (req, res) => {
     const proyectoId = typeof req.query.proyectoId === "string" ? req.query.proyectoId.trim() : "";
     if (!proyectoId) throw new HttpError(400, "Indica el proyecto a descargar");
+    await asegurarAccesoProyecto(res.locals.usuario as UsuarioSesion, proyectoId);
 
     const { nombre, paquete } = await servicio(res.locals).exportar(proyectoId);
 
@@ -202,6 +250,7 @@ documentos.get(
   "/:id/archivo",
   ah(async (req, res) => {
     const documento = await servicio(res.locals).archivo(req.params.id);
+    await asegurarAccesoProyecto(res.locals.usuario as UsuarioSesion, documento.proyectoId);
     await servirArchivo(res, {
       clave: documento.ruta!,
       carpeta: CARPETA,

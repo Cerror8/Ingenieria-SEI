@@ -1,10 +1,12 @@
 import crypto from "node:crypto";
 import { Router } from "express";
 import { CronServicio } from "../cron/servicio.js";
+import { OportunidadesServicio } from "../oportunidades/servicio.js";
 import { ah } from "../http.js";
 
 export const cron = Router();
 const servicio = new CronServicio();
+const oportunidadesServicio = new OportunidadesServicio();
 
 function autorizado(authorization: string | undefined): boolean {
   const secreto = process.env.CRON_SECRET;
@@ -48,5 +50,31 @@ cron.get(
     }
 
     res.json(await servicio.respaldo());
+  }),
+);
+
+// Oportunidades SECOP II. Vercel Hobby solo permite crons diarios, así que estas rutas
+// las llama el flujo de GitHub Actions .github/workflows/oportunidades.yml con el mismo CRON_SECRET.
+cron.get(
+  "/oportunidades",
+  ah(async (req, res) => {
+    if (!autorizado(req.get("authorization"))) {
+      res.status(401).json({ error: "No autorizado" });
+      return;
+    }
+
+    res.json(await oportunidadesServicio.corridaProgramada({ avisar: req.query.avisar !== "no" }));
+  }),
+);
+
+cron.get(
+  "/oportunidades-resumen",
+  ah(async (req, res) => {
+    if (!autorizado(req.get("authorization"))) {
+      res.status(401).json({ error: "No autorizado" });
+      return;
+    }
+
+    res.json(await oportunidadesServicio.resumenDiario());
   }),
 );

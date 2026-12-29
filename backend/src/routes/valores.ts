@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { esAdministrativo } from "../auth/permisos.js";
 import fs from "node:fs";
 import path from "node:path";
 import { Router, type RequestHandler } from "express";
@@ -50,7 +51,7 @@ const recibirArchivo: RequestHandler = (req, res, next) => {
 
 const requiereAdmin: RequestHandler = (_req, res, next) => {
   const usuario = res.locals.usuario as UsuarioSesion;
-  if (usuario.rol !== "admin") {
+  if (!esAdministrativo(usuario)) {
     next(new HttpError(403, "Solo un administrador puede gestionar los valores de referencia"));
     return;
   }

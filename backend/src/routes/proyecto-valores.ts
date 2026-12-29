@@ -1,8 +1,16 @@
-import { Router } from "express";
+import { clasesPermitidas } from "../proyectos/tipoContrato.js";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { Router, type RequestHandler } from "express";
+import multer from "multer";
 import { z } from "zod";
+import { requierePermiso } from "../auth/permisos.js";
 import type { UsuarioSesion } from "../auth/session.js";
 import { pool, withTx, type Db } from "../db.js";
 import { ah, HttpError } from "../http.js";
+import { eliminarArchivo, guardarArchivo, servirArchivo } from "../lib/almacen.js";
+import { carpetaSubidas } from "../lib/carpetas.js";
 import { TASA_ADMINISTRACION_OBRA } from "../presupuesto/reglas.js";
 import {
   actualizarValorProyectoSchema,
@@ -18,12 +26,15 @@ const valorIdSchema = z.string().uuid("Valor inválido");
 
 export const proyectoValores = Router();
 
+// Contabilidad de obra, caja menor, soportes y Sociedad: solo administrador, licitador y contador.
+proyectoValores.use("/:proyectoId/contabilidad-obra", requierePermiso("finanzas"));
+
 const movimientoContableSchema = z.object({
   fecha: z.string().date(),
   clasificacion: z.string().trim().min(1).max(120),
   tercero: z.string().trim().max(240).default(""),
   actividad: z.string().trim().max(240).default(""),
-  descripcion: z.string().trim().min(1).max(1000),
+  descripcion: z.string().trim().max(1000).default(""),
   ingresos: z.coerce.number().int().min(0).max(9_000_000_000).default(0),
   egresos: z.coerce.number().int().min(0).max(9_000_000_000).default(0),
   deudas: z.coerce.number().int().min(0).max(9_000_000_000).default(0),
@@ -38,7 +49,13 @@ const movimientoContableSchema = z.object({
   fechaFin: z.string().date().nullable().default(null),
   pagoExtra: z.coerce.number().int().min(0).max(9_000_000_000).default(0),
   lineaPresupuestoId: z.string().uuid().nullable().default(null),
-}).strict().refine((m) => m.ingresos > 0 || m.egresos > 0 || m.deudas > 0, "Registra un ingreso, egreso o deuda mayor que cero.");
+  grupoApu: z.enum(["Material", "Equipo", "Mano de obra", "Transporte"]).nullable().default(null),
+  insumoApu: z.string().trim().max(300).default(""),
+  // Tipo de soporte del movimiento (además del PDF): factura electrónica, cuenta de cobro o recibo de caja menor.
+  tipoSoporte: z.enum(["", "Factura electrónica", "Cuenta de cobro", "Recibo de caja menor"]).default(""),
+}).strip().refine((m) => m.ingresos > 0 || m.egresos > 0 || m.deudas > 0, "Registra un ingreso, egreso o deuda mayor que cero.");
+
+const nombreClase = (clase: string) => (clase === "Item" ? "Ítem APU" : clase === "Indirecto" ? "Indirecto" : "Otro");
 
 proyectoValores.get(
   "/:proyectoId/contabilidad-obra",
@@ -53,7 +70,8 @@ proyectoValores.get(
               m.observaciones, m.es_prestamo AS "esPrestamo", m.cargo, m.periodo,
               m.descripcion_laboral AS "descripcionLaboral", m.fecha_inicio::text AS "fechaInicio",
               m.fecha_fin::text AS "fechaFin", m.pago_extra::float AS "pagoExtra",
-              m.linea_presupuesto_id AS "lineaPresupuestoId",
+              m.linea_presupuesto_id AS "lineaPresupuestoId", m.grupo_apu AS "grupoApu", m.insumo_apu AS "insumoApu",
+              m.numero_soporte AS "numeroSoporte", m.factura_nombre AS "facturaNombre", m.tipo_soporte AS "tipoSoporte",
               l.codigo AS "lineaPresupuestoCodigo", l.descripcion AS "lineaPresupuestoDescripcion"
          FROM proyecto_presupuesto_movimientos m
          LEFT JOIN proyecto_presupuesto_lineas l ON l.id=m.linea_presupuesto_id
@@ -82,8 +100,10 @@ proyectoValores.post(
       `INSERT INTO proyecto_presupuesto_movimientos
         (proyecto_id, fecha, clasificacion, tercero, actividad, descripcion, tipo, valor,
          factura_electronica, codigo_factura, observaciones, deudas, es_prestamo, cargo, periodo,
-         descripcion_laboral, fecha_inicio, fecha_fin, pago_extra, ingresos, egresos, linea_presupuesto_id)
-       SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22
+         descripcion_laboral, fecha_inicio, fecha_fin, pago_extra, ingresos, egresos, linea_presupuesto_id, grupo_apu, insumo_apu,
+         tipo_soporte, numero_soporte)
+       SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,
+         COALESCE((SELECT MAX(numero_soporte) FROM proyecto_presupuesto_movimientos WHERE proyecto_id=$1), 0) + 1
         WHERE EXISTS (SELECT 1 FROM proyectos WHERE id=$1)
        RETURNING id, fecha::text AS fecha, clasificacion, tercero, actividad, descripcion,
          ingresos::float AS ingresos, egresos::float AS egresos,
@@ -91,14 +111,58 @@ proyectoValores.post(
          observaciones, es_prestamo AS "esPrestamo", cargo, periodo,
          descripcion_laboral AS "descripcionLaboral", fecha_inicio::text AS "fechaInicio",
          fecha_fin::text AS "fechaFin", pago_extra::float AS "pagoExtra",
-         linea_presupuesto_id AS "lineaPresupuestoId"`,
+         linea_presupuesto_id AS "lineaPresupuestoId", grupo_apu AS "grupoApu", insumo_apu AS "insumoApu",
+         numero_soporte AS "numeroSoporte", factura_nombre AS "facturaNombre", tipo_soporte AS "tipoSoporte"`,
       [proyectoId, datos.fecha, datos.clasificacion, datos.tercero, datos.actividad, datos.descripcion,
-        tipo, valor, datos.facturaElectronica, datos.codigoFactura, datos.observaciones, datos.deudas,
+        tipo, valor, datos.facturaElectronica || datos.tipoSoporte === "Factura electrónica", datos.codigoFactura, datos.observaciones, datos.deudas,
         datos.esPrestamo, datos.cargo, datos.periodo, datos.descripcionLaboral, datos.fechaInicio,
-        datos.fechaFin, datos.pagoExtra, datos.ingresos, datos.egresos, datos.lineaPresupuestoId],
+        datos.fechaFin, datos.pagoExtra, datos.ingresos, datos.egresos, datos.lineaPresupuestoId,
+        datos.grupoApu, datos.lineaPresupuestoId ? datos.insumoApu : "", datos.tipoSoporte],
     );
     if (!rows[0]) throw new HttpError(404, "Proyecto no encontrado");
     res.status(201).json({ movimiento: rows[0] });
+  }),
+);
+
+// Editar un movimiento ya registrado (mismos campos que al crearlo).
+proyectoValores.patch(
+  "/:proyectoId/contabilidad-obra/:movimientoId",
+  ah(async (req, res) => {
+    const proyectoId = proyectoIdSchema.parse(req.params.proyectoId);
+    const movimientoId = valorIdSchema.parse(req.params.movimientoId);
+    const datos = movimientoContableSchema.parse(req.body);
+    if (datos.lineaPresupuestoId) {
+      const { rows: lineas } = await pool.query(
+        "SELECT id FROM proyecto_presupuesto_lineas WHERE id=$1 AND proyecto_id=$2",
+        [datos.lineaPresupuestoId, proyectoId],
+      );
+      if (!lineas[0]) throw new HttpError(400, "La partida elegida no pertenece al presupuesto de este proyecto.");
+    }
+    const tipo = datos.ingresos > 0 && datos.egresos === 0 ? "Ingreso" : "Egreso";
+    const valor = tipo === "Ingreso" ? datos.ingresos : datos.egresos;
+    const { rows } = await pool.query(
+      `UPDATE proyecto_presupuesto_movimientos SET
+         fecha=$3, clasificacion=$4, tercero=$5, actividad=$6, descripcion=$7, tipo=$8, valor=$9,
+         factura_electronica=$10, codigo_factura=$11, observaciones=$12, deudas=$13, es_prestamo=$14, cargo=$15,
+         periodo=$16, descripcion_laboral=$17, fecha_inicio=$18, fecha_fin=$19, pago_extra=$20, ingresos=$21,
+         egresos=$22, linea_presupuesto_id=$23, grupo_apu=$24, insumo_apu=$25, tipo_soporte=$26
+       WHERE id=$1 AND proyecto_id=$2
+       RETURNING id, fecha::text AS fecha, clasificacion, tercero, actividad, descripcion,
+         ingresos::float AS ingresos, egresos::float AS egresos,
+         deudas::float AS deudas, factura_electronica AS "facturaElectronica", codigo_factura AS "codigoFactura",
+         observaciones, es_prestamo AS "esPrestamo", cargo, periodo,
+         descripcion_laboral AS "descripcionLaboral", fecha_inicio::text AS "fechaInicio",
+         fecha_fin::text AS "fechaFin", pago_extra::float AS "pagoExtra",
+         linea_presupuesto_id AS "lineaPresupuestoId", grupo_apu AS "grupoApu", insumo_apu AS "insumoApu",
+         numero_soporte AS "numeroSoporte", factura_nombre AS "facturaNombre", tipo_soporte AS "tipoSoporte"`,
+      [movimientoId, proyectoId, datos.fecha, datos.clasificacion, datos.tercero, datos.actividad, datos.descripcion,
+        tipo, valor, datos.facturaElectronica || datos.tipoSoporte === "Factura electrónica", datos.codigoFactura, datos.observaciones, datos.deudas,
+        datos.esPrestamo, datos.cargo, datos.periodo, datos.descripcionLaboral, datos.fechaInicio,
+        datos.fechaFin, datos.pagoExtra, datos.ingresos, datos.egresos, datos.lineaPresupuestoId,
+        datos.grupoApu, datos.lineaPresupuestoId ? datos.insumoApu : "", datos.tipoSoporte],
+    );
+    if (!rows[0]) throw new HttpError(404, "Movimiento contable no encontrado");
+    res.json({ movimiento: rows[0] });
   }),
 );
 
@@ -107,11 +171,100 @@ proyectoValores.delete(
   ah(async (req, res) => {
     const proyectoId = proyectoIdSchema.parse(req.params.proyectoId);
     const movimientoId = valorIdSchema.parse(req.params.movimientoId);
-    const { rowCount } = await pool.query(
-      "DELETE FROM proyecto_presupuesto_movimientos WHERE id=$1 AND proyecto_id=$2",
+    const { rows } = await pool.query(
+      "DELETE FROM proyecto_presupuesto_movimientos WHERE id=$1 AND proyecto_id=$2 RETURNING factura_ruta AS ruta",
       [movimientoId, proyectoId],
     );
-    if (!rowCount) throw new HttpError(404, "Movimiento contable no encontrado");
+    if (!rows[0]) throw new HttpError(404, "Movimiento contable no encontrado");
+    await eliminarArchivo(rows[0].ruta, CARPETA_FACTURAS);
+    res.json({ ok: true });
+  }),
+);
+
+// PDF de la factura de un movimiento: subir (reemplaza la anterior), ver/descargar y quitar.
+const CARPETA_FACTURAS = carpetaSubidas("facturas");
+const subidaFactura = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, CARPETA_FACTURAS),
+    filename: (_req, _file, cb) => cb(null, `${crypto.randomUUID()}.pdf`),
+  }),
+  limits: { fileSize: 4 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    if (path.extname(file.originalname).toLowerCase() !== ".pdf") return cb(new HttpError(400, "La factura debe ser un archivo PDF."));
+    cb(null, true);
+  },
+});
+const recibirFactura: RequestHandler = (req, res, next) => {
+  subidaFactura.single("archivo")(req, res, (err: unknown) => {
+    if (!err) return next();
+    if (err instanceof multer.MulterError && err.code === "LIMIT_FILE_SIZE") return next(new HttpError(400, "El PDF supera el límite de 4 MB."));
+    return next(err instanceof HttpError ? err : new HttpError(400, "No se pudo procesar el PDF."));
+  });
+};
+
+proyectoValores.post(
+  "/:proyectoId/contabilidad-obra/:movimientoId/factura",
+  recibirFactura,
+  ah(async (req, res) => {
+    const archivo = req.file;
+    try {
+      const proyectoId = proyectoIdSchema.parse(req.params.proyectoId);
+      const movimientoId = valorIdSchema.parse(req.params.movimientoId);
+      if (!archivo) throw new HttpError(400, "Adjunta el PDF de la factura.");
+      const { rows: actual } = await pool.query(
+        "SELECT factura_ruta AS ruta FROM proyecto_presupuesto_movimientos WHERE id=$1 AND proyecto_id=$2",
+        [movimientoId, proyectoId],
+      );
+      if (!actual[0]) throw new HttpError(404, "Movimiento contable no encontrado");
+      const clave = await guardarArchivo(archivo, "facturas");
+      await pool.query(
+        "UPDATE proyecto_presupuesto_movimientos SET factura_ruta=$3, factura_nombre=$4, factura_mime='application/pdf' WHERE id=$1 AND proyecto_id=$2",
+        [movimientoId, proyectoId, clave, archivo.originalname.slice(0, 250)],
+      );
+      if (actual[0].ruta && actual[0].ruta !== clave) await eliminarArchivo(actual[0].ruta, CARPETA_FACTURAS);
+      res.status(201).json({ facturaNombre: archivo.originalname.slice(0, 250) });
+    } catch (e) {
+      if (archivo) await fs.promises.unlink(archivo.path).catch(() => undefined);
+      throw e;
+    }
+  }),
+);
+
+proyectoValores.get(
+  "/:proyectoId/contabilidad-obra/:movimientoId/factura",
+  ah(async (req, res) => {
+    const proyectoId = proyectoIdSchema.parse(req.params.proyectoId);
+    const movimientoId = valorIdSchema.parse(req.params.movimientoId);
+    const { rows } = await pool.query(
+      `SELECT factura_ruta AS ruta, factura_nombre AS nombre, factura_mime AS mime
+         FROM proyecto_presupuesto_movimientos WHERE id=$1 AND proyecto_id=$2`,
+      [movimientoId, proyectoId],
+    );
+    if (!rows[0]?.ruta) throw new HttpError(404, "Este movimiento no tiene factura adjunta");
+    await servirArchivo(res, {
+      clave: rows[0].ruta,
+      carpeta: CARPETA_FACTURAS,
+      nombre: rows[0].nombre ?? "factura.pdf",
+      mime: rows[0].mime ?? "application/pdf",
+      descargar: req.query.descargar === "1",
+    });
+  }),
+);
+
+proyectoValores.delete(
+  "/:proyectoId/contabilidad-obra/:movimientoId/factura",
+  ah(async (req, res) => {
+    const proyectoId = proyectoIdSchema.parse(req.params.proyectoId);
+    const movimientoId = valorIdSchema.parse(req.params.movimientoId);
+    const { rows } = await pool.query(
+      `UPDATE proyecto_presupuesto_movimientos m SET factura_ruta=NULL, factura_nombre=NULL, factura_mime=NULL
+         FROM (SELECT id, factura_ruta FROM proyecto_presupuesto_movimientos WHERE id=$1 AND proyecto_id=$2) anterior
+        WHERE m.id = anterior.id
+        RETURNING anterior.factura_ruta AS ruta`,
+      [movimientoId, proyectoId],
+    );
+    if (!rows[0]) throw new HttpError(404, "Movimiento contable no encontrado");
+    await eliminarArchivo(rows[0].ruta, CARPETA_FACTURAS);
     res.json({ ok: true });
   }),
 );
@@ -167,12 +320,14 @@ const apuImportSchema = z.object({
 
 const importarApuSchema = z.object({
   region: z.string().trim().min(1).max(100),
+  // APU subidos desde un proyecto quedan ligados a él; sin proyecto van al catálogo general.
+  proyectoId: z.string().trim().min(1).max(60).nullable().optional().default(null),
   publicacion: z.string().trim().min(1).max(200),
   archivoFuente: z.string().trim().min(1).max(500),
   apus: z.array(apuImportSchema).min(1).max(50),
 }).strict().refine((datos) => datos.publicacion !== "2026-I", "No se puede sobrescribir la publicación INVIAS oficial.");
 
-const cargarLineasPresupuesto = async (proyectoId: string) => {
+export const cargarLineasPresupuesto = async (proyectoId: string) => {
   const { rows } = await pool.query(
     `SELECT l.id, l.proyecto_id AS "proyectoId", l.codigo, l.edt_actividad_id AS "actividadEdtId",
             COALESCE(e.actividad, l.codigo_edt) AS "codigoEdt", e.actividad AS "actividadEdtNombre", l.descripcion,
@@ -195,7 +350,7 @@ const cargarLineasPresupuesto = async (proyectoId: string) => {
   return rows;
 };
 
-const sincronizarPresupuestoProyecto = async (proyectoId: string, db: Db | typeof pool = pool) => {
+export const sincronizarPresupuestoProyecto = async (proyectoId: string, db: Db | typeof pool = pool) => {
   await db.query(`
     UPDATE proyectos p
        SET presupuesto = COALESCE((
@@ -218,19 +373,24 @@ proyectoValores.get(
   ah(async (req, res) => {
     const region = z.string().trim().max(100).parse(String(req.query.region ?? ""));
     const busqueda = z.string().trim().max(100).parse(String(req.query.q ?? ""));
+    const proyectoId = z.string().trim().max(60).parse(String(req.query.proyectoId ?? ""));
+    // Catálogo general de la región + APU propios del proyecto (cualquier región).
+    // Los APU de otros proyectos no se mezclan: se consultan en "APU previas".
     const { rows } = await pool.query(
       `SELECT a.id, a.region, a.codigo, a.descripcion, a.unidad,
               a.valor_unitario AS "valorUnitario", a.publicacion,
+              a.proyecto_id AS "proyectoId",
               count(r.id)::int AS "totalRecursos",
               (a.valor_unitario > 0 AND count(r.id) > 0) AS disponible
          FROM catalogo_apu a
          LEFT JOIN catalogo_apu_recursos r ON r.apu_id = a.id
-        WHERE ($1 = '' OR a.region = $1)
+        WHERE ((a.proyecto_id IS NULL AND ($1 = '' OR a.region = $1))
+               OR ($3 <> '' AND a.proyecto_id = $3))
           AND ($2 = '' OR a.codigo ILIKE '%' || $2 || '%' OR a.descripcion ILIKE '%' || $2 || '%')
         GROUP BY a.id
-        ORDER BY a.codigo
-        LIMIT 1000`,
-      [region, busqueda],
+        ORDER BY (a.proyecto_id IS NULL), a.codigo
+        LIMIT 1500`,
+      [region, busqueda, proyectoId],
     );
     res.json({ apus: rows });
   }),
@@ -263,15 +423,19 @@ proyectoValores.post(
     const db = await pool.connect();
     try {
       await db.query("BEGIN");
+      if (datos.proyectoId) {
+        const { rows: existe } = await db.query("SELECT id FROM proyectos WHERE id = $1", [datos.proyectoId]);
+        if (!existe.length) throw new HttpError(404, "Proyecto no encontrado");
+      }
       const params: unknown[] = [];
       const values = datos.apus.map((apu) => {
         const offset = params.length;
         params.push(datos.region, apu.codigo, apu.descripcion, apu.unidad, apu.valorUnitario,
-          datos.publicacion, datos.archivoFuente, apu.hojaFuente);
-        return `($${offset+1},$${offset+2},$${offset+3},$${offset+4},$${offset+5},$${offset+6},$${offset+7},$${offset+8})`;
+          datos.publicacion, datos.archivoFuente, apu.hojaFuente, datos.proyectoId);
+        return `($${offset+1},$${offset+2},$${offset+3},$${offset+4},$${offset+5},$${offset+6},$${offset+7},$${offset+8},$${offset+9})`;
       });
       const { rows } = await db.query(
-        `INSERT INTO catalogo_apu (region,codigo,descripcion,unidad,valor_unitario,publicacion,archivo_fuente,hoja_fuente)
+        `INSERT INTO catalogo_apu (region,codigo,descripcion,unidad,valor_unitario,publicacion,archivo_fuente,hoja_fuente,proyecto_id)
          VALUES ${values.join(",")}
          ON CONFLICT (region,codigo,publicacion) DO UPDATE SET descripcion=EXCLUDED.descripcion,
            unidad=EXCLUDED.unidad,valor_unitario=EXCLUDED.valor_unitario,archivo_fuente=EXCLUDED.archivo_fuente,
@@ -364,8 +528,11 @@ proyectoValores.post(
     const proyectoId = proyectoIdSchema.parse(req.params.proyectoId);
     const datos = importarPresupuestoContractualSchema.parse(req.body);
     await withTx(async (db) => {
-      const { rows: proyectos } = await db.query("SELECT id FROM proyectos WHERE id=$1", [proyectoId]);
+      const { rows: proyectos } = await db.query("SELECT id, tipo_contrato AS \"tipoContrato\" FROM proyectos WHERE id=$1", [proyectoId]);
       if (!proyectos.length) throw new HttpError(404, "Proyecto no encontrado");
+      const permitidas = clasesPermitidas(proyectos[0].tipoContrato);
+      const ajena = datos.lineas.find((linea) => !permitidas.includes(linea.clase));
+      if (ajena) throw new HttpError(400, `Un contrato de ${proyectos[0].tipoContrato} solo admite líneas ${permitidas.map(nombreClase).join(" e ")}.`);
       const { rows: existentes } = await db.query(
         "SELECT id FROM proyecto_presupuesto_lineas WHERE proyecto_id=$1 AND fuente=$2 LIMIT 1",
         [proyectoId, datos.fuente],
@@ -393,8 +560,12 @@ proyectoValores.post(
   ah(async (req, res) => {
     const proyectoId = proyectoIdSchema.parse(req.params.proyectoId);
     const datos = lineaPresupuestoSchema.parse(req.body);
-    const { rows: existe } = await pool.query("SELECT id FROM proyectos WHERE id = $1", [proyectoId]);
+    const { rows: existe } = await pool.query("SELECT id, tipo_contrato AS \"tipoContrato\" FROM proyectos WHERE id = $1", [proyectoId]);
     if (!existe.length) throw new HttpError(404, "Proyecto no encontrado");
+    const permitidas = clasesPermitidas(existe[0].tipoContrato);
+    if (!permitidas.includes(datos.clase)) {
+      throw new HttpError(400, `Un contrato de ${existe[0].tipoContrato} solo admite líneas ${permitidas.map(nombreClase).join(" e ")}.`);
+    }
     const lineaId = await withTx(async (db) => {
       const actividad = datos.actividadEdtId
         ? (await db.query<{ id: string; nombre: string }>(

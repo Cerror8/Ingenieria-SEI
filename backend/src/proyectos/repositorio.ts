@@ -39,6 +39,8 @@ export type FilaProyectoNueva = {
   organizadores: string;
   entidadContratante: string;
   entidadContratista: string;
+  correoContacto: string;
+  celularContacto: string;
   fechaAsignacion: string;
   creadoPor: string;
   presupuestoNegociacion: number;
@@ -82,6 +84,16 @@ export class ProyectosRepositorio {
   async listar(): Promise<ProyectoFila[]> {
     const { rows } = await this.db.query<ProyectoFila>(
       `SELECT ${CAMPOS_PROYECTO} FROM proyectos ORDER BY id`,
+    );
+    return rows;
+  }
+
+  async listarAsignados(usuarioId: string): Promise<ProyectoFila[]> {
+    const { rows } = await this.db.query<ProyectoFila>(
+      `SELECT ${CAMPOS_PROYECTO} FROM proyectos
+        WHERE id IN (SELECT proyecto_id FROM proyecto_miembros WHERE usuario_id = $1)
+        ORDER BY id`,
+      [usuarioId],
     );
     return rows;
   }
@@ -169,10 +181,10 @@ export class ProyectosRepositorio {
           fecha_inicio, fecha_fin, dias_restantes, dependencia, objetivo, lider_id, estructura,
           tipo_contrato, nombre_corto, numero_contrato, organizadores, entidad_contratante,
           entidad_contratista, fecha_asignacion, creado_por, presupuesto_negociacion,
-          presupuesto_ejecucion, presupuesto_alerta)
+          presupuesto_ejecucion, presupuesto_alerta, correo_contacto, celular_contacto)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10::date,
          GREATEST(0, $10::date - (now() AT TIME ZONE 'America/Bogota')::date),
-         $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21::date, $22, $23, $24, $25)
+         $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21::date, $22, $23, $24, $25, $26, $27)
        RETURNING ${CAMPOS_PROYECTO}`,
       [
         fila.id,
@@ -200,6 +212,8 @@ export class ProyectosRepositorio {
         fila.presupuestoNegociacion,
         fila.presupuestoEjecucion,
         fila.presupuestoAlerta,
+        fila.correoContacto,
+        fila.celularContacto,
       ],
     );
     return rows[0];

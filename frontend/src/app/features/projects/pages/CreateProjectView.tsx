@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { ArrowLeft, Save } from "lucide-react";
-import { api, fechaCorta, type ProyectoApi, type TipoContrato } from "../../../api/client";
+import { api, fechaCorta, type EstructuraApi, type ProyectoApi, type TipoContrato } from "../../../api/client";
 import { useAuth } from "../../../auth/AuthProvider";
 import { CargandoModule, ErrorModule } from "../../../components/DataState";
 import { Crumb } from "../../../components/shared";
 import { STATUS_CFG } from "../../../constants";
+import {
+  alcanceDeProyecto, estructuraPredeterminada, lineaDeProyecto, type AlcanceInterventoria,
+} from "../../../lib/lineas";
 import type { ProjectStatus, UsuarioAsignable } from "../../../types";
+import { tomarPrefillProyecto } from "../../oportunidades/prefill";
 
 type Props = {
   onBack: () => void;
@@ -14,17 +18,14 @@ type Props = {
 };
 
 const FORM_INICIAL = {
-  id: "", prefijo: "OBR", consecutivo: "", nombre: "", nombreCorto: "", numeroContrato: "",
-  organizadores: "", entidadContratante: "", entidadContratista: "", fechaAsignacion: "",
-  fechaInicio: "", fechaFin: "", linea: "", tipoContrato: "Interventoría", dependencia: "",
-  responsable: "", liderId: "", estructura: "", objetivo: "", presupuesto: "0", estado: "En ejecución",
-  avance: "0", ejecucionPct: "0",
+  id: "", prefijo: "OBR", consecutivo: "", nombre: "", numeroContrato: "",
+  entidadContratante: "", entidadContratista: "", fechaAsignacion: "",
+  correoContacto: "", celularContacto: "",
+  fechaInicio: "", fechaFin: "", linea: "", tipoContrato: "Interventoría", alcance: "obra", dependencia: "",
+  liderId: "", estructura: "", objetivo: "", presupuesto: "0", estado: "En ejecución",
 };
 type Campo = keyof typeof FORM_INICIAL;
 const PREFIJOS = ["OBR", "INT", "CON"];
-const estructuraPredeterminada = (tipo: TipoContrato) => tipo === "Obra"
-  ? "construccion"
-  : tipo === "Interventor\u00eda" ? "interventoria-obra" : "consultoria-contrato";
 const inputCls = "w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#F39200] focus:outline-none focus:ring-4 focus:ring-[#F39200]/15 disabled:opacity-60 read-only:bg-gray-100";
 const labelCls = "mb-1.5 block sei-label text-slate-500";
 
@@ -36,7 +37,8 @@ export function CreateProjectView(props: Props) {
 function ProjectForm({ onBack, onSave, proyectoId }: Props) {
   const { usuario } = useAuth();
   const editando = Boolean(proyectoId);
-  const [form, setForm] = useState(FORM_INICIAL);
+  // Un proceso de SECOP marcado por el administrador puede llegar con datos precargados.
+  const [form, setForm] = useState(() => (proyectoId ? FORM_INICIAL : { ...FORM_INICIAL, ...tomarPrefillProyecto() }));
   const [original, setOriginal] = useState<ProyectoApi | null>(null);
   const [cargando, setCargando] = useState(editando);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
@@ -48,7 +50,10 @@ function ProjectForm({ onBack, onSave, proyectoId }: Props) {
   const [guardando, setGuardando] = useState(false);
   const guardandoRef = useRef(false);
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
-  const [errors, setErrors] = useState<Partial<Record<Campo, string>>>({});
+  const [errors, setErrors] = useState<Partial<Record<Campo | "logo", string>>>({});
+  const [logo, setLogo] = useState<File | null>(null);
+  const [vistaLogo, setVistaLogo] = useState<string | null>(null);
+  const [quitarLogo, setQuitarLogo] = useState(false);
   const formularioRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -75,15 +80,16 @@ function ProjectForm({ onBack, onSave, proyectoId }: Props) {
       setOriginal(p);
       setForm({
         ...FORM_INICIAL,
-        id: p.id, nombre: p.nombre, nombreCorto: p.nombreCorto ?? "", numeroContrato: p.numeroContrato ?? "",
-        organizadores: p.organizadores ?? "", entidadContratante: p.entidadContratante ?? "",
+        id: p.id, nombre: p.nombre, numeroContrato: p.numeroContrato ?? "",
+        entidadContratante: p.entidadContratante ?? "",
         entidadContratista: p.entidadContratista ?? "", fechaAsignacion: p.fechaAsignacion?.slice(0, 10) ?? "",
+        correoContacto: p.correoContacto ?? "", celularContacto: p.celularContacto ?? "",
         fechaInicio: p.fechaInicio?.slice(0, 10) ?? "", fechaFin: p.fechaFin?.slice(0, 10) ?? "",
-        linea: p.linea ?? "", dependencia: p.dependencia ?? "", responsable: p.responsable ?? "",
+        linea: p.linea ?? "", dependencia: p.dependencia ?? "",
         tipoContrato: p.tipoContrato ?? "Interventoría",
+        alcance: alcanceDeProyecto(p.linea, p.estructura),
         liderId: p.liderId ?? "", estructura: p.estructura ?? "", objetivo: p.objetivo ?? "",
         presupuesto: String(p.presupuesto ?? 0), estado: p.estado,
-        avance: String(p.avance ?? 0), ejecucionPct: String(p.ejecucionPct ?? 0),
       });
     }).catch((e: unknown) => {
       if (activo) setErrorCarga(e instanceof Error ? e.message : "No se pudo cargar el proyecto.");
@@ -108,7 +114,7 @@ function ProjectForm({ onBack, onSave, proyectoId }: Props) {
       setErrorGuardado("Debe iniciar sesión para guardar el proyecto.");
       return;
     }
-    const e: Partial<Record<Campo, string>> = {};
+    const e: Partial<Record<Campo | "logo", string>> = {};
     const requeridos: [Campo, string][] = [
       ["nombre", "Ingrese el nombre del proyecto."], ["tipoContrato", "Seleccione el tipo de contrato."],
       ["estado", "Seleccione el estado del proyecto."],
@@ -133,9 +139,16 @@ function ProjectForm({ onBack, onSave, proyectoId }: Props) {
     if (form.fechaInicio && form.fechaFin && form.fechaFin < form.fechaInicio) {
       e.fechaFin = "La fecha de finalización debe ser igual o posterior a la fecha de inicio.";
     }
+    if (form.correoContacto.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.correoContacto.trim())) {
+      e.correoContacto = "Ingrese un correo válido.";
+    }
+    if (form.celularContacto.trim() && !/^[0-9+()\s-]{7,20}$/.test(form.celularContacto.trim())) {
+      e.celularContacto = "Ingrese un celular válido (solo números, +, espacios o guiones).";
+    }
+    if (logo && logo.size > 2 * 1024 * 1024) e.logo = "El logo no puede superar 2 MB.";
     for (const campo of ["presupuesto"] as const) {
       const valor = Number(form[campo]);
-      if (!form[campo].trim() || !Number.isFinite(valor) || valor < 0) e[campo] = "Ingrese un valor v?lido mayor o igual a cero.";
+      if (!form[campo].trim() || !Number.isFinite(valor) || valor < 0) e[campo] = "Ingrese un valor válido mayor o igual a cero.";
     }
     setErrors(e);
     if (Object.keys(e).length) {
@@ -150,13 +163,18 @@ function ProjectForm({ onBack, onSave, proyectoId }: Props) {
     setErrorGuardado(null);
     try {
       const tipoContrato = form.tipoContrato as TipoContrato;
-      const mismaTipoContrato = original?.tipoContrato === tipoContrato;
+      const alcance = form.alcance as AlcanceInterventoria;
+      const linea = lineaDeProyecto(tipoContrato, alcance);
+      const mismaTipoContrato = original?.tipoContrato === tipoContrato && original?.linea === linea;
       const base = {
         nombre: form.nombre.trim(), nombreCorto: original?.nombreCorto || form.nombre.trim(), numeroContrato: form.numeroContrato.trim(),
         organizadores: original?.organizadores ?? "", entidadContratante: form.entidadContratante.trim(),
-        entidadContratista: form.entidadContratista.trim(), linea: tipoContrato, tipoContrato,
-        dependencia: form.dependencia.trim(), responsable: original?.responsable || "Sin asignar",
-        liderId: form.liderId || null, estructura: mismaTipoContrato && original?.estructura ? original.estructura : (form.estructura || estructuraPredeterminada(tipoContrato)), objetivo: form.objetivo.trim(),
+        entidadContratista: form.entidadContratista.trim(), linea, tipoContrato,
+        correoContacto: form.correoContacto.trim(), celularContacto: form.celularContacto.trim(),
+        // El líder es el responsable del proyecto; el campo responsable se conserva para otros módulos.
+        dependencia: form.dependencia.trim(),
+        responsable: lideres.find(u => u.id === form.liderId)?.nombre || (form.liderId ? original?.responsable : undefined) || "Sin asignar",
+        liderId: form.liderId || null, estructura: mismaTipoContrato && original?.estructura ? original.estructura : (form.estructura || estructuraPredeterminada(tipoContrato, alcance)), objetivo: form.objetivo.trim(),
         presupuesto: Number(form.presupuesto), estado: form.estado as ProjectStatus,
         avance: original?.avance ?? 0, ejecucionPct: original?.ejecucionPct ?? 0,
       };
@@ -174,6 +192,16 @@ function ProjectForm({ onBack, onSave, proyectoId }: Props) {
             id: `${form.prefijo}-${form.consecutivo.trim()}`,
             fechaAsignacion: form.fechaAsignacion,
           });
+      if (logo) {
+        try {
+          await api.subirLogoProyecto(proyecto.id, logo);
+        } catch (errorLogo) {
+          // El proyecto ya quedó guardado; se avisa y se puede volver a intentar al editarlo.
+          window.alert(`El proyecto se guardó, pero el logo no: ${errorLogo instanceof Error ? errorLogo.message : "error al subirlo"}`);
+        }
+      } else if (quitarLogo && proyectoId) {
+        await api.quitarLogoProyecto(proyecto.id).catch(() => undefined);
+      }
       onSave(proyecto.id);
     } catch (e) {
       setErrorGuardado(e instanceof Error ? e.message : "No se pudo guardar el proyecto.");
@@ -249,6 +277,47 @@ function ProjectForm({ onBack, onSave, proyectoId }: Props) {
               {campo("nombre", "Nombre del proyecto", { required: true })}
               {campo("entidadContratante", "Entidad contratante", { required: contractualObligatorio("entidadContratante") })}
               {campo("entidadContratista", "Entidad contratista", { required: contractualObligatorio("entidadContratista") })}
+              {campo("correoContacto", "Correo de contacto", { type: "email", placeholder: "correo@empresa.com" })}
+              {campo("celularContacto", "Celular de contacto", { type: "tel", inputMode: "tel", placeholder: "300 123 4567" })}
+              <div className="sm:col-span-2">
+                <label htmlFor="proyecto-logo" className={labelCls}>Logo del proyecto</label>
+                <div className="flex flex-wrap items-center gap-3">
+                  {(vistaLogo || (original?.tieneLogo && !quitarLogo)) && (
+                    <img
+                      src={vistaLogo ?? api.logoProyectoUrl(original!.id, original!.creadoEn)}
+                      alt="Logo del proyecto"
+                      className="h-14 max-w-[160px] rounded-md border border-slate-200 bg-white object-contain p-1"
+                    />
+                  )}
+                  <input
+                    id="proyecto-logo"
+                    type="file"
+                    accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml"
+                    onChange={(e) => {
+                      const archivo = e.target.files?.[0] ?? null;
+                      setLogo(archivo);
+                      setQuitarLogo(false);
+                      setVistaLogo(archivo ? URL.createObjectURL(archivo) : null);
+                    }}
+                    className="block text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-orange-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-[#C2410C] hover:file:bg-orange-100"
+                  />
+                  {(logo || (original?.tieneLogo && !quitarLogo)) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLogo(null);
+                        setVistaLogo(null);
+                        setQuitarLogo(Boolean(original?.tieneLogo));
+                      }}
+                      className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-red-300 hover:text-red-600"
+                    >
+                      Quitar logo
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-gray-500">PNG, JPG, WEBP o SVG, máximo 2 MB. Se muestra en el encabezado del proyecto.</p>
+                {errors.logo && <p className="mt-1 text-xs text-red-600">{errors.logo}</p>}
+              </div>
               <div className="sm:col-span-2">
                 <label htmlFor="proyecto-objetivo" className={labelCls}>Objeto / objetivo del proyecto</label>
                 <textarea {...atributos("objetivo")} rows={3} onChange={e => upd("objetivo", e.target.value)} />
@@ -261,12 +330,22 @@ function ProjectForm({ onBack, onSave, proyectoId }: Props) {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <label htmlFor="proyecto-tipoContrato" className={labelCls}>Tipo de contrato *</label>
-                <select {...atributos("tipoContrato")} required onChange={e => { const tipo = e.target.value as TipoContrato; upd("tipoContrato", tipo); if (!editando || original?.tipoContrato !== tipo) upd("estructura", estructuraPredeterminada(tipo)); }}>
+                <select {...atributos("tipoContrato")} required onChange={e => { const tipo = e.target.value as TipoContrato; upd("tipoContrato", tipo); if (!editando || original?.tipoContrato !== tipo) upd("estructura", estructuraPredeterminada(tipo, form.alcance as AlcanceInterventoria)); }}>
                   {(["Obra", "Interventor\u00eda", "Consultor\u00eda"] as TipoContrato[]).map(tipo => <option key={tipo} value={tipo}>{tipo}</option>)}
                 </select>
                 <p className="mt-1 text-xs text-gray-500">Define las fases EDT, documentos y plantilla de carpetas del proyecto.</p>
                 {errorCampo("tipoContrato")}
               </div>
+              {form.tipoContrato === "Interventor\u00eda" && (
+                <div>
+                  <label htmlFor="proyecto-alcance" className={labelCls}>Interventoría a contrato de *</label>
+                  <select {...atributos("alcance")} required onChange={e => { const alcance = e.target.value as AlcanceInterventoria; upd("alcance", alcance); if (!editando || alcanceDeProyecto(original?.linea, original?.estructura) !== alcance) upd("estructura", estructuraPredeterminada("Interventor\u00eda", alcance)); }}>
+                    <option value="obra">Obra</option>
+                    <option value="consultoria">Consultoría</option>
+                  </select>
+                </div>
+              )}
+
               {campo("dependencia", "Área responsable")}
               <div>
                 <label htmlFor="proyecto-liderId" className={labelCls}>Líder del proyecto</label>

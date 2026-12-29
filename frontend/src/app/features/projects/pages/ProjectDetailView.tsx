@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import {
   FileText, FolderKanban, ChevronRight,
   Download, Eye, Edit2, ArrowLeft, X, Upload,
-  Clock, Sliders, Archive, FileUp, ListChecks
+  Clock, Sliders, Archive, FileUp, ListChecks, Trash2
 } from "lucide-react";
 import {
-  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, LineChart, Line
+  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, LineChart, Line,
+  BarChart, Bar, Cell, ReferenceLine,
 } from "recharts";
 import type { AuditEntry, Desembolso, Document, GanttActivity, Project } from "../../../types";
 import {
@@ -27,14 +28,24 @@ import { nombreCarpeta } from "../../../lib/carpetas";
 import { chartColor, ejeChart, estiloTooltipCompacto, gridChart } from "../../../lib/chartColors";
 import { StatusBadge, Bar2, Crumb } from "../../../components/shared";
 import logoSei from "../../../../assets/brand/logo-sei.png";
+import { useAuth } from "../../../auth/AuthProvider";
+import { esAdministrativo, esExterno } from "../../../lib/permisos";
+
+// Un usuario externo solo consulta el resumen y los documentos del proyecto.
+const TABS_EXTERNO = ["resumen", "documentos"];
 
 const DOC_SIN_CARPETA = "__sin-carpeta";
 
-export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, onEdit, onShowToast }: {
+export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, onEdit, onShowToast, onTabChange }: {
   projectId: string; initialTab?: string; onBack: () => void; onEdit: () => void;
   onShowToast: (msg: string) => void;
+  /** Avisa el cambio de pestaña para reflejarlo en la URL. */
+  onTabChange?: (tab: string) => void;
 }) {
   const [tab, setTab] = useState(initialTab);
+  // La URL manda: al volver con el navegador se muestra la pestaña de esa dirección.
+  useEffect(() => { setTab(initialTab); }, [initialTab]);
+  useEffect(() => { onTabChange?.(tab); }, [tab, onTabChange]);
   const [docCat, setDocCat] = useState("Todos");
   const [docFolder, setDocFolder] = useState("Todas");
   const [docVistaGeneral, setDocVistaGeneral] = useState(false);
@@ -57,6 +68,8 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
   const [ganttActivities, setGanttActivities] = useState<GanttActivity[]>([]);
   const [curvaS, setCurvaS] = useState<CurvaSApi | null>(null);
   const [cargando, setCargando] = useState(true);
+  const { usuario } = useAuth();
+  const externo = esExterno(usuario?.rol);
   const [error, setError] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
@@ -65,7 +78,7 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
     try {
       const [detalle, auditoriaRes, curvaRes] = await Promise.all([
         api.proyecto(projectId),
-        api.auditoria(projectId),
+        externo ? Promise.resolve({ auditoria: [] }) : api.auditoria(projectId),
         api.curvaS(projectId).catch(() => null),
       ]);
       const proyecto = mapProyecto(detalle.proyecto);
@@ -88,7 +101,7 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
     } finally {
       setCargando(false);
     }
-  }, [projectId]);
+  }, [projectId, externo]);
 
   useEffect(() => {
     void cargar();
@@ -173,10 +186,10 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
     ? Math.round((entregablesAprobados / projDocs.length) * 100)
     : 0;
   const anioProyecto = Number(project.startIso.slice(0, 4)) || new Date().getFullYear();
-  const conSigno = (valor: number) => `${valor > 0 ? "+" : ""}${valor}`;
+  // Cortes semanales (cierre en domingo): día, mes y año corto.
   const etiquetaCurva = (fecha: string) => {
-    const [anio, mes] = fecha.split("-");
-    return (GANTT_MONTHS[Number(mes) - 1] ?? mes).slice(0, 3) + " " + (anio ?? "").slice(2);
+    const [anio, mes, dia] = fecha.split("-");
+    return `${Number(dia)} ${(GANTT_MONTHS[Number(mes) - 1] ?? mes).slice(0, 3).toLowerCase()} ${(anio ?? "").slice(2)}`;
   };
   const puntosCurva = curvaS?.puntos ?? [];
   const resumenCurva = curvaS?.resumen;
@@ -185,12 +198,23 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
     ?? Math.round(presupuestoCurva * (Number(resumenCurva?.avanceProgramadoHoy) || 0) / 100);
   const valorEjecutadoHoy = resumenCurva?.valorEjecutadoHoy
     ?? Math.round(presupuestoCurva * (Number(project.budgetExecuted) || 0) / 100);
-  const valorGanadoHoy = resumenCurva?.valorGanadoHoy
-    ?? Math.round(presupuestoCurva * (Number(project.progress) || 0) / 100);
-  const diferenciaValorGanado = resumenCurva?.diferenciaValorGanado
-    ?? valorGanadoHoy - valorProgramadoHoy;
   const diferenciaNeutral = resumenCurva?.diferenciaNeutral
     ?? Math.max(1, Math.round(presupuestoCurva * 0.01));
+  // Colorimetría de riesgo: negativo rojo, positivo verde, dentro del umbral (±1 % del contrato) amarillo-naranja.
+  const colorRiesgo = (valor: number) =>
+    Math.abs(valor) <= diferenciaNeutral ? "#F59E0B" : valor > 0 ? "#16A34A" : "#DC2626";
+  const claseRiesgo = (valor: number) =>
+    Math.abs(valor) <= diferenciaNeutral
+      ? "border-amber-200 bg-amber-50 text-amber-700"
+      : valor > 0 ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-red-200 bg-red-50 text-red-700";
+  const ejecutadoItemsHoy = resumenCurva?.valorEjecutadoItemsHoy ?? valorEjecutadoHoy;
+  const realHoy = resumenCurva?.valorRealHoy ?? 0;
+  const diferenciaEjecutadoRealHoy = resumenCurva?.diferenciaEjecutadoRealHoy ?? ejecutadoItemsHoy - realHoy;
+  const diferenciaProgramadoHoy = ejecutadoItemsHoy - valorProgramadoHoy;
+  const etiquetaEjecutado = resumenCurva?.fuenteEjecutado === "Ítems" ? "Ejecutado · según ítems" : "Ejecutado · actas parciales";
+  const diferenciasSemanales = puntosCurva
+    .filter((punto) => punto.diferenciaEjecutadoReal !== null && punto.diferenciaEjecutadoReal !== undefined)
+    .map((punto) => ({ fecha: punto.fecha, diferencia: punto.diferenciaEjecutadoReal as number }));
 
   return (
     <div className="space-y-4">
@@ -203,13 +227,18 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
             <div className="min-w-0 flex-1">
               <Crumb items={[{ label: "Área proyectos", onClick: onBack }, { label: project.id }, { label: "Detalle" }]} />
             </div>
+            {project.tieneLogo && (
+              <div className="flex flex-shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-sm" title="Logo del proyecto">
+                <img src={api.logoProyectoUrl(project.id, String(Date.now()).slice(0, 7))} alt={`Logo de ${project.name}`} className="h-8 max-w-[140px] w-auto object-contain sm:h-9" />
+              </div>
+            )}
             <div
               className="flex flex-shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-sm"
-              title="Sebastián Escandón · Ingeniero Civil"
+              title="SE Ingeniería S.A.S."
             >
               <img
                 src={logoSei}
-                alt="Sebastián Escandón — Ingeniero Civil"
+                alt="SE Ingeniería S.A.S."
                 className="h-8 w-auto sm:h-9"
               />
             </div>
@@ -224,14 +253,12 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                     ? "border-[#F39200]/40 bg-[#F39200]/10 text-[#9A3412]"
                     : "border-slate-300 bg-slate-100 text-slate-600"
                 }`}>
-                  {project.tipoContrato}
-                </span>
-                <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-slate-400">
-                  Avance <strong className="sei-figure ml-1 font-semibold text-[#1B1B1B]">{project.progress}%</strong>
+                  {project.line || project.tipoContrato}
                 </span>
               </div>
               <h1 className="text-lg font-bold text-gray-900 mt-1 leading-tight">{project.name}</h1>
             </div>
+            {!externo && (
             <div className="flex gap-2 flex-shrink-0">
               <button onClick={() => setTab("informes")} className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-[#F39200] text-[#1B1B1B] rounded-lg hover:bg-[#FFAA2B] transition-colors">
                 <FileText className="w-3.5 h-3.5" /> Informes
@@ -240,6 +267,7 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                 <Edit2 className="w-3.5 h-3.5" /> Editar
               </button>
             </div>
+            )}
           </div>
         </div>
       </div>
@@ -247,7 +275,7 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
       <div className="bg-white rounded-lg border border-slate-200/80 shadow-sm overflow-hidden">
         <div className="scrollbar-hide overflow-x-auto border-b border-slate-200/80">
           <div className="flex min-w-max">
-            {PROJ_TABS.map(t => (
+            {PROJ_TABS.filter(t => !externo || TABS_EXTERNO.includes(t.id)).map(t => (
               <button key={t.id} onClick={() => setTab(t.id)}
                 className={`whitespace-nowrap border-b-2 px-4 py-3 font-mono text-[11px] font-medium uppercase tracking-[0.12em] transition-colors ${tab === t.id ? "border-[#F39200] text-[#1B1B1B]" : "border-transparent text-slate-400 hover:border-slate-300 hover:text-slate-700"}`}>
                 {t.label}
@@ -263,8 +291,9 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
             <div className="space-y-5">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[
-                  { label: "Avance técnico", value: `${project.progress}%`, color: "bg-[#F39200]", bg: "bg-orange-50", tc: "text-[#9A3412]" },
-                  { label: "Ejec. presupuestal", value: `${project.budgetExecuted}%`, color: "bg-emerald-500", bg: "bg-emerald-50", tc: "text-emerald-800" },
+                  // El avance técnico y la ejecución presupuestal se consultan en la pestaña Seguimiento.
+                  { label: "Valor total", value: fmt(project.budget), color: "", bg: "bg-emerald-50", tc: "text-emerald-800" },
+                  { label: "Asignación", value: project.fechaAsignacion || "—", color: "", bg: "bg-gray-50", tc: "text-gray-800" },
                   { label: "Inicio", value: project.startDate, color: "", bg: "bg-gray-50", tc: "text-gray-800" },
                   { label: "Finalización", value: project.endDate, color: "", bg: "bg-gray-50", tc: "text-gray-800" },
                 ].map(k => (
@@ -281,17 +310,14 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                   <h3 className="mb-3 border-b border-slate-200 pb-2 text-[13px] font-semibold text-[#1B1B1B]">Información del proyecto</h3>
                   <div className="space-y-0 rounded-lg border border-slate-200/80 overflow-hidden divide-y divide-gray-50">
                     {([
-                      { label: "Nombre corto", value: project.nombreCorto || "—", fila: "bg-orange-50/60", valor: "text-[#C2410C] font-extrabold text-base" },
                       { label: "N.º de contrato", value: project.numeroContrato || "—", fila: "bg-indigo-50/60", valor: "font-mono text-indigo-700 font-bold" },
                       { label: "Entidad contratante", value: project.entidadContratante || "—" },
                       { label: "Entidad contratista", value: project.entidadContratista || "—" },
-                      { label: "Organizadores", value: project.organizadores || "—" },
-                      { label: "Responsable", value: project.responsible },
-                      { label: "Línea / área", value: project.line, fila: "bg-sky-50/60", valor: "text-sky-700 font-bold" },
-                      { label: "Tipo de contrato", value: project.tipoContrato },
-                      { label: "Área responsable", value: project.dependency },
-                      { label: "Fecha de asignación", value: project.fechaAsignacion, fila: "bg-amber-50/60", valor: "text-amber-700 font-bold" },
-                      { label: "Valor total", value: fmt(project.budget), fila: "bg-emerald-50/60", valor: "text-emerald-700 font-extrabold text-base" },
+                      { label: "Correo de contacto", value: project.correoContacto || "—" },
+                      { label: "Celular de contacto", value: project.celularContacto || "—" },
+                      { label: "Tipo de contrato", value: project.line || project.tipoContrato, fila: "bg-sky-50/60", valor: "text-sky-700 font-bold" },
+                      { label: "Líder del proyecto", value: project.liderNombre || "Sin asignar" },
+                      { label: "Área responsable", value: project.dependency || "—" },
                       { label: "Creado por", value: project.creadoPor || "Sin registro" },
                       { label: "Fecha de creación", value: project.creadoEn },
                     ] as Array<{ label: string; value: string; fila?: string; valor?: string }>).map(r => (
@@ -335,12 +361,15 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                 <div className="rounded-lg border border-slate-200/80 p-4">
                   <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <h3 className="sei-label text-slate-500">Curva S · avance acumulado</h3>
+                      <h3 className="sei-label text-slate-500">Curva S de presupuesto · valores COP</h3>
                       <p className="mt-0.5 text-[11px] text-slate-400">
-                        Programación {curvaS.fuenteProgramacion === "Gantt"
-                          ? "ponderada por la duración de las actividades del Gantt"
+                        Cortes semanales con cierre el domingo. Programado {curvaS.fuenteProgramacion === "Gantt"
+                          ? "ponderado por la duración de las actividades del Gantt"
                           : "lineal entre las fechas del contrato"}
-                        {" · "}cortes reales desde {etiquetaCurva(curvaS.proyecto.fechaInicio)}.
+                        {" · "}{resumenCurva?.fuenteEjecutado === "Ítems"
+                          ? "ejecutado con las cantidades registradas por ítem"
+                          : "ejecutado con las actas parciales (registra cantidades por ítem en Presupuesto para precisarlo)"}
+                        {" · "}real con los egresos de la contabilidad de obra.
                       </p>
                     </div>
                     <span className={`border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] ${
@@ -351,53 +380,57 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                       {curvaS.resumen.diasEquivalentes >= 0 ? "Adelantado" : "Atrasado"} {Math.abs(curvaS.resumen.diasEquivalentes)} días
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                    <div>
-                      <p className="mb-1 text-xs font-semibold text-gray-700">
-                        Avance técnico
-                        <span className="ml-2 font-normal text-slate-400">
-                          Prog. {curvaS.resumen.avanceProgramadoHoy}% · Real {curvaS.resumen.avanceRealHoy}% ·{" "}
-                          <span className={curvaS.resumen.desviacionAvance >= 0 ? "text-emerald-600" : "text-red-600"}>
-                            {conSigno(curvaS.resumen.desviacionAvance)} pp
-                          </span>
-                        </span>
-                      </p>
-                      <ResponsiveContainer width="100%" height={190}>
-                        <LineChart data={puntosCurva} margin={{ top: 6, right: 12, left: -18, bottom: 0 }}>
-                          <CartesianGrid key="grid" strokeDasharray="3 3" stroke={gridChart} />
-                          <XAxis key="xaxis" dataKey="fecha" tick={{ fontSize: 10, fill: ejeChart }} tickFormatter={etiquetaCurva} interval="preserveStartEnd" minTickGap={18} />
-                          <YAxis key="yaxis" tick={{ fontSize: 10, fill: ejeChart }} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} />
-                          <Tooltip key="tooltip" labelFormatter={etiquetaCurva} formatter={(v: number, nombre: string) => [v == null ? "—" : `${v}%`, nombre]} contentStyle={estiloTooltipCompacto} />
-                          <Legend key="legend" iconType="plainline" wrapperStyle={{ fontSize: 11 }} />
-                          <Line key="programado" type="monotone" dataKey="avanceProgramado" name="Programado" stroke={chartColor(0)} strokeDasharray="6 4" strokeWidth={2} dot={false} />
-                          <Line key="real" type="monotone" dataKey="avanceReal" name="Real" stroke={chartColor(1)} strokeWidth={2.5} dot={puntosCurva.length <= 14 ? { r: 2.5 } : false} connectNulls={false} />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    </div>
-                    <div>
-                      <p className="mb-1 text-xs font-semibold text-gray-700">
-                        Curva S presupuestal · valores COP
-                        <span className="ml-2 font-normal text-slate-400">
-                          Programado {fmt(valorProgramadoHoy)} · Ejecutado {fmt(valorEjecutadoHoy)} · Valor ganado {fmt(valorGanadoHoy)} · Diferencia{" "}
-                          <span className={Math.abs(diferenciaValorGanado) <= diferenciaNeutral ? "text-amber-600" : diferenciaValorGanado > 0 ? "text-emerald-600" : "text-red-600"}>
-                            {fmt(diferenciaValorGanado)}
-                          </span>
-                        </span>
-                      </p>
-                      <ResponsiveContainer width="100%" height={190}>
-                        <LineChart data={puntosCurva} margin={{ top: 6, right: 12, left: -18, bottom: 0 }}>
-                          <CartesianGrid key="grid" strokeDasharray="3 3" stroke={gridChart} />
-                          <XAxis key="xaxis" dataKey="fecha" tick={{ fontSize: 10, fill: ejeChart }} tickFormatter={etiquetaCurva} interval="preserveStartEnd" minTickGap={18} />
-                          <YAxis key="yaxis" tick={{ fontSize: 10, fill: ejeChart }} tickFormatter={(v: number) => fmt(v)} width={78} />
-                          <Tooltip key="tooltip" labelFormatter={etiquetaCurva} formatter={(v: number, nombre: string) => [v == null ? "—" : fmt(v), nombre]} contentStyle={estiloTooltipCompacto} />
-                          <Legend key="legend" iconType="plainline" wrapperStyle={{ fontSize: 11 }} />
-                          <Line key="programado" type="monotone" dataKey="valorProgramado" name="Programado" stroke={chartColor(0)} strokeDasharray="6 4" strokeWidth={2} dot={false} />
-                          <Line key="ejecutado" type="monotone" dataKey="valorEjecutado" name="Ejecutado · actas parciales" stroke={chartColor(2)} strokeWidth={2} dot={false} connectNulls={false} />
-                          <Line key="ganado" type="monotone" dataKey="valorGanado" name="Valor ganado · avance físico" stroke={chartColor(1)} strokeWidth={2.5} dot={puntosCurva.length <= 14 ? { r: 2.5 } : false} connectNulls={false} />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    </div>
+
+                  <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-5">
+                    {[
+                      { etiqueta: "Programado a hoy", valor: fmt(valorProgramadoHoy), clase: "border-slate-200 bg-slate-50 text-slate-800" },
+                      { etiqueta: etiquetaEjecutado, valor: fmt(ejecutadoItemsHoy), clase: "border-sky-200 bg-sky-50 text-sky-800" },
+                      { etiqueta: "Real · costo de obra", valor: fmt(realHoy), clase: "border-violet-200 bg-violet-50 text-violet-800" },
+                      { etiqueta: "Ejecutado − real", valor: fmt(diferenciaEjecutadoRealHoy), clase: claseRiesgo(diferenciaEjecutadoRealHoy) },
+                      { etiqueta: "Ejecutado − programado", valor: fmt(diferenciaProgramadoHoy), clase: claseRiesgo(diferenciaProgramadoHoy) },
+                    ].map((k) => (
+                      <div key={k.etiqueta} className={`rounded-lg border px-3 py-2 ${k.clase}`}>
+                        <p className="text-[10px] font-semibold uppercase tracking-wide opacity-80">{k.etiqueta}</p>
+                        <p className="sei-figure mt-0.5 text-base font-bold tabular-nums">{k.valor}</p>
+                      </div>
+                    ))}
                   </div>
+
+                  <ResponsiveContainer width="100%" height={280}>
+                    <LineChart data={puntosCurva} margin={{ top: 6, right: 16, left: 8, bottom: 0 }}>
+                      <CartesianGrid key="grid" strokeDasharray="3 3" stroke={gridChart} />
+                      <XAxis key="xaxis" dataKey="fecha" tick={{ fontSize: 10, fill: ejeChart }} tickFormatter={etiquetaCurva} interval="preserveStartEnd" minTickGap={24} />
+                      <YAxis key="yaxis" tick={{ fontSize: 10, fill: ejeChart }} tickFormatter={(v: number) => fmt(v)} width={96} />
+                      <Tooltip key="tooltip" labelFormatter={(f: string) => `Corte ${etiquetaCurva(f)}`} formatter={(v: number, nombre: string) => [v == null ? "—" : fmt(v), nombre]} contentStyle={estiloTooltipCompacto} />
+                      <Legend key="legend" iconType="plainline" wrapperStyle={{ fontSize: 11 }} />
+                      <Line key="programado" type="monotone" dataKey="valorProgramado" name="Programado" stroke={chartColor(0)} strokeDasharray="6 4" strokeWidth={2} dot={false} />
+                      <Line key="ejecutado" type="monotone" dataKey="valorEjecutadoItems" name={etiquetaEjecutado} stroke="#0284C7" strokeWidth={2.5} dot={puntosCurva.length <= 20 ? { r: 2.5 } : false} connectNulls={false} />
+                      <Line key="real" type="monotone" dataKey="valorReal" name="Real · costo de obra" stroke="#7C3AED" strokeWidth={2.5} dot={puntosCurva.length <= 20 ? { r: 2.5 } : false} connectNulls={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+
+                  {diferenciasSemanales.length > 0 && (
+                    <div className="mt-4">
+                      <p className="mb-1 text-xs font-semibold text-gray-700">
+                        Diferencia semanal acumulada · ejecutado − real
+                        <span className="ml-2 font-normal text-slate-400">
+                          Verde: ejecutado por encima del costo · Rojo: costo por encima de lo ejecutado · Amarillo: dentro de ±{fmt(diferenciaNeutral)}
+                        </span>
+                      </p>
+                      <ResponsiveContainer width="100%" height={170}>
+                        <BarChart data={diferenciasSemanales} margin={{ top: 6, right: 16, left: 8, bottom: 0 }}>
+                          <CartesianGrid key="grid" strokeDasharray="3 3" stroke={gridChart} vertical={false} />
+                          <XAxis key="xaxis" dataKey="fecha" tick={{ fontSize: 10, fill: ejeChart }} tickFormatter={etiquetaCurva} interval="preserveStartEnd" minTickGap={24} />
+                          <YAxis key="yaxis" tick={{ fontSize: 10, fill: ejeChart }} tickFormatter={(v: number) => fmt(v)} width={96} />
+                          <Tooltip key="tooltip" labelFormatter={(f: string) => `Corte ${etiquetaCurva(f)}`} formatter={(v: number) => [fmt(v), "Ejecutado − real"]} contentStyle={estiloTooltipCompacto} />
+                          <ReferenceLine key="cero" y={0} stroke={ejeChart} />
+                          <Bar key="diferencia" dataKey="diferencia" radius={[3, 3, 0, 0]}>
+                            {diferenciasSemanales.map((punto) => <Cell key={punto.fecha} fill={colorRiesgo(punto.diferencia)} />)}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -559,6 +592,7 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                   >
                     <Archive className="w-3.5 h-3.5" /> Descargar ZIP
                   </button>
+                  {!externo && (<>
                   <button
                     onClick={() => {
                       setZipArchivo(null);
@@ -576,12 +610,15 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                   >
                     <ListChecks className="w-3.5 h-3.5" /> Checklist documental
                   </button>
+                  </>)}
+                  {(!externo || project.miAcceso === "edicion") && (
                   <button
                     onClick={() => setMostrarSubida(true)}
                     className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#C2410C] text-white rounded-lg hover:bg-[#9A3412] transition-colors"
                   >
                     <Upload className="w-3.5 h-3.5" /> Cargar documento
                   </button>
+                  )}
                 </div>
               </div>
               {estructura && (
@@ -715,7 +752,25 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                             >
                               <Download className="w-3.5 h-3.5" />
                             </button>
-                            <button type="button" onClick={() => setDocEditando(doc)} className="p-1 text-gray-300 hover:text-amber-600 hover:bg-amber-50 rounded transition-colors" title="Nueva versión"><Clock className="w-3.5 h-3.5" /></button>
+                            {!externo && <button type="button" onClick={() => setDocEditando(doc)} className="p-1 text-gray-300 hover:text-amber-600 hover:bg-amber-50 rounded transition-colors" title="Nueva versión"><Clock className="w-3.5 h-3.5" /></button>}
+                            {(esAdministrativo(usuario?.rol) || doc.user.trim().toLowerCase() === (usuario?.nombre ?? "").trim().toLowerCase()) && (
+                              <button
+                                type="button"
+                                title="Eliminar (por ejemplo, si se subió el archivo equivocado)"
+                                onClick={async () => {
+                                  if (!window.confirm(`¿Eliminar el documento “${doc.name}”? No se puede deshacer.`)) return;
+                                  try {
+                                    await api.eliminarDocumento(doc.id);
+                                    await recargarDocs();
+                                  } catch (e) {
+                                    window.alert(e instanceof Error ? e.message : "No se pudo eliminar el documento.");
+                                  }
+                                }}
+                                className="p-1 text-gray-300 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>

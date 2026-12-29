@@ -95,6 +95,7 @@ export type ArchivoDocumento = {
   ruta: string | null;
   nombre: string;
   mime: string | null;
+  proyectoId: string | null;
 };
 
 export class DocumentosRepositorio {
@@ -257,7 +258,8 @@ export class DocumentosRepositorio {
 
   async archivo(id: string): Promise<ArchivoDocumento | null> {
     const { rows } = await this.db.query<ArchivoDocumento>(
-      `SELECT archivo_ruta AS ruta, archivo_nombre AS nombre, archivo_mime AS mime
+      `SELECT archivo_ruta AS ruta, archivo_nombre AS nombre, archivo_mime AS mime,
+              proyecto_id AS "proyectoId"
          FROM documentos WHERE id = $1`,
       [id],
     );

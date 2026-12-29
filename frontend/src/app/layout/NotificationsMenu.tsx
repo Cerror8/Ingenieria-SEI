@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bell, CalendarClock, CheckCircle2, ChevronRight } from "lucide-react";
-import { api } from "../api/client";
+import { puede } from "../lib/permisos";
+import { Bell, CalendarClock, CheckCircle2, ChevronRight, Radar } from "lucide-react";
+import { api, type AvisosOportunidadesApi } from "../api/client";
+import { useAuth } from "../auth/AuthProvider";
 import type { AlcanceNotificaciones, NotificacionTarea, PrioridadTablero } from "../types";
 
 const COLOR_PRIORIDAD: Record<PrioridadTablero, string> = {
@@ -25,9 +27,15 @@ export function NotificationsMenu({ onNavigate }: { onNavigate: (v: string) => v
   const [alcance, setAlcance] = useState<AlcanceNotificaciones>("mias");
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [secop, setSecop] = useState<AvisosOportunidadesApi | null>(null);
+  // Los avisos de SECOP son solo para administradores.
+  const { usuario } = useAuth();
+  const esAdmin = puede(usuario?.rol, "secop");
   const ref = useRef<HTMLDivElement>(null);
 
   const cargar = useCallback(async () => {
+    // Los avisos de SECOP no deben impedir que se vean las tareas.
+    if (esAdmin) api.avisosOportunidades().then(setSecop).catch(() => setSecop(null));
     try {
       const respuesta = await api.notificaciones();
       setItems(respuesta.notificaciones);
@@ -38,7 +46,7 @@ export function NotificationsMenu({ onNavigate }: { onNavigate: (v: string) => v
     } finally {
       setCargando(false);
     }
-  }, []);
+  }, [esAdmin]);
 
   useEffect(() => {
     void cargar();
@@ -67,6 +75,8 @@ export function NotificationsMenu({ onNavigate }: { onNavigate: (v: string) => v
   }, [abierto]);
 
   const total = items.length;
+  const totalSecop = secop?.total ?? 0;
+  const totalCampana = total + totalSecop;
 
   return (
     <div className="relative" ref={ref}>
@@ -75,13 +85,15 @@ export function NotificationsMenu({ onNavigate }: { onNavigate: (v: string) => v
         onClick={() => setAbierto((valor) => !valor)}
         aria-haspopup="menu"
         aria-expanded={abierto}
-        aria-label={`Notificaciones${total ? `: ${total} tareas próximas a vencer` : ""}`}
+        aria-label={`Notificaciones${total ? `: ${total} tareas próximas a vencer` : ""}${
+          totalSecop ? `, ${totalSecop} procesos nuevos en SECOP` : ""
+        }`}
         className="relative rounded-md p-2 transition-colors hover:bg-slate-100"
       >
         <Bell className="h-4 w-4 text-slate-400" />
-        {total > 0 && (
+        {totalCampana > 0 && (
           <span className="sei-figure absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center bg-[#F39200] px-1 text-[9px] font-semibold text-[#1B1B1B]">
-            {total > 9 ? "9+" : total}
+            {totalCampana > 9 ? "9+" : totalCampana}
           </span>
         )}
       </button>
@@ -114,6 +126,34 @@ export function NotificationsMenu({ onNavigate }: { onNavigate: (v: string) => v
           </div>
 
           <div className="max-h-80 overflow-y-auto">
+            {totalSecop > 0 && secop && (
+              <div className="border-b border-slate-200 bg-orange-50/40">
+                <p className="px-4 pt-2.5 sei-label text-[#9A3412]">
+                  {totalSecop === 1 ? "1 proceso nuevo en SECOP" : `${totalSecop} procesos nuevos en SECOP`}
+                </p>
+                {secop.oportunidades.map((o) => (
+                  <button
+                    key={o.id}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAbierto(false);
+                      setSecop({ total: 0, oportunidades: [] });
+                      onNavigate("oportunidades");
+                    }}
+                    className="flex w-full items-start gap-3 px-4 py-2.5 text-left transition-colors hover:bg-orange-50"
+                  >
+                    <Radar className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#F39200]" />
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 block text-xs font-semibold text-gray-800">{o.objeto}</span>
+                      <span className="mt-0.5 block truncate text-[11px] text-gray-500">
+                        {o.tipoContrato} · {o.entidad}{o.ciudad ? ` · ${o.ciudad}` : ""}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
             {cargando ? (
               <p className="px-4 py-6 text-center text-xs text-gray-400">Cargando notificaciones…</p>
             ) : error ? (

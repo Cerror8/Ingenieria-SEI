@@ -1,12 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronDown, ClipboardList, LogOut, UserRound } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
-import type { Rol } from "../types";
-
-const ROL_ETIQUETA: Record<Rol, string> = {
-  admin: "Administrador",
-  usuario: "Usuario",
-};
+import { ROL_ETIQUETA } from "../lib/permisos";
 
 function iniciales(nombre: string) {
   return nombre

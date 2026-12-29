@@ -1,6 +1,6 @@
 import {
-  Activity, BookOpen, Briefcase, ClipboardList, DollarSign, FileText,
-  FolderOpen, LayoutDashboard, SquareKanban, Users,
+  Activity, BookOpen, Briefcase, Calculator, ClipboardList, DollarSign, FileText,
+  FolderArchive, FolderOpen, LayoutDashboard, Radar, SquareKanban, Target, Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { IndicatorStatus, ProjectStatus } from "./types";
@@ -37,6 +37,8 @@ export type NavItem = {
   label: string;
   icon: LucideIcon;
   adminOnly?: boolean;
+  /** Solo para roles con este permiso (p. ej. "finanzas": administrador, licitador, contador y usuario). */
+  permiso?: "finanzas";
 };
 
 export type NavGroup = {
@@ -55,6 +57,9 @@ export const ANTECEDENTES_VISIBLE = false;
 export const NAV_ENTRIES: NavEntry[] = [
   { type: "item", id: "dashboard", label: "Resumen proyectos", icon: LayoutDashboard },
   { type: "item", id: "tableros",  label: "Tareas generales", icon: SquareKanban  },
+  { type: "item", id: "contabilidad", label: "Contabilidad", icon: Calculator, permiso: "finanzas" },
+  { type: "item", id: "licitaciones", label: "Carpetas y licitaciones", icon: FolderArchive, adminOnly: true },
+  { type: "item", id: "oportunidades", label: "Oportunidades SECOP", icon: Radar, adminOnly: true },
   {
     type: "group",
     id: "projects",
@@ -67,12 +72,19 @@ export const NAV_ENTRIES: NavEntry[] = [
       ...(ANTECEDENTES_VISIBLE
         ? [{ id: "antecedentes", label: "Antecedentes", icon: BookOpen }]
         : []),
+      { id: "indicadores",  label: "Indicadores",   icon: Target     },
       { id: "informes",     label: "Informes",      icon: FileText   },
       { id: "documentos",   label: "Documentos",    icon: FolderOpen },
     ],
   },
   { type: "item", id: "formatos", label: "Formatos", icon: ClipboardList },
   { type: "item", id: "usuarios", label: "Usuarios", icon: Users, adminOnly: true },
+];
+
+// Menú de un usuario externo: solo sus proyectos asignados.
+export const NAV_EXTERNO: NavEntry[] = [
+  { type: "item", id: "projects", label: "Mis proyectos", icon: Briefcase },
+  { type: "item", id: "formatos", label: "Formatos", icon: ClipboardList },
 ];
 
 export const PROJ_TABS = [

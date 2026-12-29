@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { CalendarRange, ChevronDown, ChevronUp, FileText, Layers, Send } from "lucide-react";
-import { api, fechaCorta, mapInforme, mapProyecto, ApiError } from "../../api/client";
+import { CalendarRange, ChevronDown, ChevronUp, Copy, FileText, Layers, Send, Sparkles } from "lucide-react";
+import { api, fechaCorta, mapInforme, mapProyecto, ApiError, type TipoBorradorIA } from "../../api/client";
 import { SectionHero } from "../../components/SectionHero";
 import { SegmentedTabs } from "../../components/SegmentedTabs";
 import { CargandoModule, ErrorModule } from "../../components/DataState";
@@ -49,6 +49,9 @@ export function InformesView({ proyectoId }: { proyectoId?: string }) {
   const [trimestre, setTrimestre] = useState(Math.floor(hoy.getMonth() / 3) + 1);
   const [consolidando, setConsolidando] = useState(false);
   const [errorConsolidar, setErrorConsolidar] = useState<string | null>(null);
+  const [redactandoIA, setRedactandoIA] = useState<TipoBorradorIA | null>(null);
+  const [errorIA, setErrorIA] = useState<string | null>(null);
+  const [borradorIA, setBorradorIA] = useState<{ tipo: TipoBorradorIA; periodo: string; texto: string } | null>(null);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -91,7 +94,7 @@ export function InformesView({ proyectoId }: { proyectoId?: string }) {
     [informes],
   );
   const nombreProyecto = (id: string) =>
-    proyectos.find((p) => p.id === id)?.nombreCorto || id;
+    proyectos.find((p) => p.id === id)?.name || id;
 
   const guardarSemanal = async (evento: FormEvent) => {
     evento.preventDefault();
@@ -120,6 +123,50 @@ export function InformesView({ proyectoId }: { proyectoId?: string }) {
       setErrorSemanal(e instanceof ApiError ? e.message : "No se pudo guardar el informe semanal.");
     } finally {
       setGuardando(false);
+    }
+  };
+
+  // Borradores con IA (NVIDIA) a partir de los datos registrados del proyecto.
+  const redactarConIA = async (tipo: TipoBorradorIA) => {
+    const proyecto = tipo === "Semanal" ? proyectoSemanal : proyectoConsolidar;
+    if (!proyecto) {
+      setErrorIA("Selecciona el proyecto para redactar con IA.");
+      return;
+    }
+    let periodo = { desde, hasta };
+    if (tipo === "Mensual") {
+      const ultimo = new Date(anio, mes, 0).getDate();
+      const mm = String(mes).padStart(2, "0");
+      periodo = { desde: `${anio}-${mm}-01`, hasta: `${anio}-${mm}-${String(ultimo).padStart(2, "0")}` };
+    } else if (tipo === "Ejecutivo") {
+      const inicio = new Date();
+      inicio.setDate(inicio.getDate() - 30);
+      periodo = { desde: isoLocal(inicio), hasta: isoLocal(new Date()) };
+    }
+    if (periodo.hasta < periodo.desde) {
+      setErrorIA("La fecha final no puede ser anterior a la inicial.");
+      return;
+    }
+    setRedactandoIA(tipo);
+    setErrorIA(null);
+    try {
+      const { contenido: texto } = await api.iaBorradorInforme({
+        proyectoId: proyecto,
+        tipo,
+        desde: periodo.desde,
+        hasta: periodo.hasta,
+        notas: tipo === "Semanal" && contenido.trim() ? contenido.trim() : undefined,
+      });
+      if (tipo === "Semanal") {
+        setContenido(texto.slice(0, 8000));
+        setAviso("Borrador generado con IA. Revísalo y ajústalo antes de guardar.");
+      } else {
+        setBorradorIA({ tipo, periodo: `${periodo.desde} a ${periodo.hasta}`, texto });
+      }
+    } catch (e) {
+      setErrorIA(e instanceof ApiError ? e.message : "No se pudo generar el borrador con IA.");
+    } finally {
+      setRedactandoIA(null);
     }
   };
 
@@ -194,7 +241,7 @@ export function InformesView({ proyectoId }: { proyectoId?: string }) {
             >
               <option value="">Selecciona un proyecto</option>
               {proyectos.map((p) => (
-                <option key={p.id} value={p.id}>{p.id} – {p.nombreCorto || p.name}</option>
+                <option key={p.id} value={p.id}>{p.id} – {p.name}</option>
               ))}
             </select>
           </div>
@@ -223,7 +270,18 @@ export function InformesView({ proyectoId }: { proyectoId?: string }) {
           </div>
 
           <div>
-            <label htmlFor="informe-contenido" className="mb-1.5 block sei-label text-slate-500">Actividades de la semana</label>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label htmlFor="informe-contenido" className="block sei-label text-slate-500">Actividades de la semana</label>
+              <button
+                type="button"
+                onClick={() => void redactarConIA("Semanal")}
+                disabled={redactandoIA !== null || guardando}
+                title="Redacta un borrador con los datos del proyecto. Lo que ya escribiste se usa como notas."
+                className="inline-flex items-center gap-1 rounded-md border border-orange-200 px-2 py-1 text-[11px] font-semibold text-orange-700 hover:bg-orange-50 disabled:opacity-50"
+              >
+                <Sparkles className="h-3 w-3" />{redactandoIA === "Semanal" ? "Redactando…" : "Redactar con IA"}
+              </button>
+            </div>
             <textarea
               id="informe-contenido"
               rows={6}
@@ -234,6 +292,12 @@ export function InformesView({ proyectoId }: { proyectoId?: string }) {
               className="w-full resize-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#F39200] focus:outline-none focus:ring-4 focus:ring-[#F39200]/15"
             />
           </div>
+
+          {errorIA && (
+            <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+              {errorIA}
+            </p>
+          )}
 
           {errorSemanal && (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
@@ -270,7 +334,7 @@ export function InformesView({ proyectoId }: { proyectoId?: string }) {
                 >
                   <option value="">Selecciona un proyecto</option>
                   {proyectos.map((p) => (
-                    <option key={p.id} value={p.id}>{p.id} – {p.nombreCorto || p.name}</option>
+                    <option key={p.id} value={p.id}>{p.id} – {p.name}</option>
                   ))}
                 </select>
               </div>
@@ -335,6 +399,44 @@ export function InformesView({ proyectoId }: { proyectoId?: string }) {
                 <Layers className="h-3.5 w-3.5" />{consolidando ? "Consolidando…" : `Generar ${tipoConsolidar.toLowerCase()}`}
               </button>
             </form>
+          </div>
+
+          <div className="border-t border-gray-100 pt-4">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-orange-600" />
+              <h3 className="text-sm font-bold text-gray-800">Borradores con IA</h3>
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-gray-400">
+              Usa el proyecto y el mes elegidos arriba. El ejecutivo resume los últimos 30 días para gerencia. Revisa siempre las cifras.
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {(["Mensual", "Ejecutivo"] as const).map((tipo) => (
+                <button
+                  key={tipo}
+                  type="button"
+                  onClick={() => void redactarConIA(tipo)}
+                  disabled={redactandoIA !== null}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-orange-200 py-2 text-xs font-semibold text-orange-700 hover:bg-orange-50 disabled:opacity-50"
+                >
+                  <Sparkles className="h-3 w-3" />{redactandoIA === tipo ? "Redactando…" : `Informe ${tipo.toLowerCase()}`}
+                </button>
+              ))}
+            </div>
+            {borradorIA && (
+              <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-slate-700">{borradorIA.tipo} · {borradorIA.periodo}</p>
+                  <button
+                    type="button"
+                    onClick={() => { void navigator.clipboard?.writeText(borradorIA.texto); setAviso("Borrador copiado al portapapeles."); }}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#9A3412] hover:underline"
+                  >
+                    <Copy className="h-3 w-3" /> Copiar
+                  </button>
+                </div>
+                <p className="max-h-72 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-slate-700">{borradorIA.texto}</p>
+              </div>
+            )}
           </div>
         </div>
 

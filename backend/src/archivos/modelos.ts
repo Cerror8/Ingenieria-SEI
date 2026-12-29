@@ -2,7 +2,7 @@ import path from "node:path";
 import { z } from "zod";
 import { HttpError } from "../http.js";
 
-export const CARPETAS = ["documentos", "valores", "tareas", "paquetes", "personal"] as const;
+export const CARPETAS = ["documentos", "valores", "tareas", "paquetes", "personal", "licitaciones", "logos"] as const;
 export type CarpetaSubida = (typeof CARPETAS)[number];
 
 export const carpetaSchema = z.enum(CARPETAS);
@@ -20,6 +20,8 @@ export const MAXIMO_POR_CARPETA: Record<CarpetaSubida, number> = {
   tareas: 20 * 1024 * 1024,
   paquetes: 100 * 1024 * 1024,
   personal: 20 * 1024 * 1024,
+  licitaciones: 50 * 1024 * 1024,
+  logos: 2 * 1024 * 1024,
 };
 
 export function validarRutaSubida(pathname: string, carpeta: CarpetaSubida, usuarioId?: string): void {

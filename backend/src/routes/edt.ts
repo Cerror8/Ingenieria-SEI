@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { esAdministrativo } from "../auth/permisos.js";
 import { z } from "zod";
 import type { UsuarioSesion } from "../auth/session.js";
 import { ah, HttpError } from "../http.js";
@@ -156,11 +157,11 @@ edt.post(
 edt.post(
   "/correos/sincronizar",
   ah(async (req, res) => {
-    if ((res.locals.usuario as UsuarioSesion).rol !== "admin") {
+    if (!esAdministrativo(res.locals.usuario as UsuarioSesion)) {
       throw new HttpError(403, "Solo un administrador puede sincronizar el correo.");
     }
     const proyectoId =
-      typeof req.query.proyectoId === "string" ? z.string().uuid().parse(req.query.proyectoId) : null;
+      typeof req.query.proyectoId === "string" ? z.string().trim().min(1).max(80).parse(req.query.proyectoId) : null;
     const resultado = await servicio(res.locals).sincronizarCorreos(proyectoId);
     res.json({ ok: true, ...resultado });
   }),

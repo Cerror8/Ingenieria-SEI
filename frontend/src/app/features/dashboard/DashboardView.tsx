@@ -28,6 +28,7 @@ import { chartColor, ejeChart, estiloTooltip, gridChart } from "../../lib/chartC
 import { SectionHero } from "../../components/SectionHero";
 import { CargandoModule, ErrorModule } from "../../components/DataState";
 import type { Indicator, Project } from "../../types";
+import { LINEAS_PROYECTO } from "../../lib/lineas";
 
 const COLOR_ESTADO: Record<string, string> = {
   "En formulación": "#F59E0B",
@@ -83,7 +84,10 @@ export function DashboardView({ onProjectSelect, onOpenReports }: {
   const proximos: Project[] = datos.proximos.map(mapProyecto);
   const alertas: Indicator[] = datos.alertas.map(mapIndicador);
   const lineas = datos.lineas.map((l) => ({ line: l.nombre, count: l.total }));
-  const opcionesLinea = (datos.lineasDisponibles ?? datos.lineas).map((l) => l.nombre);
+  // Las líneas oficiales siempre aparecen; se suman las que ya existan en proyectos antiguos.
+  const opcionesLinea = Array.from(
+    new Set([...LINEAS_PROYECTO, ...(datos.lineasDisponibles ?? datos.lineas).map((l) => l.nombre)]),
+  );
 
   return (
     <div className="space-y-5">
@@ -108,7 +112,7 @@ export function DashboardView({ onProjectSelect, onOpenReports }: {
       <div className="sei-fade-up flex flex-wrap items-center gap-2 rounded-lg border border-slate-200/80 bg-white px-4 py-3 shadow-sm">
         <Filter className="h-3.5 w-3.5 flex-shrink-0 text-gray-400" />
         <label htmlFor="dashboard-linea" className="sei-label text-slate-500">
-          Línea de investigación
+          Línea
         </label>
         <select
           id="dashboard-linea"
@@ -226,10 +230,10 @@ export function DashboardView({ onProjectSelect, onOpenReports }: {
         </div>
 
         <div className="sei-fade-up rounded-lg border border-slate-200/80 bg-white p-5 shadow-sm">
-          <h3 className="sei-label mb-4 text-slate-500">Proyectos por línea de investigación</h3>
+          <h3 className="sei-label mb-4 text-slate-500">Proyectos por línea</h3>
           {lineas.length === 0 ? (
             <p className="rounded-lg border border-dashed border-gray-200 px-3 py-10 text-center text-xs text-gray-400">
-              Sin líneas de investigación registradas.
+              Sin líneas registradas.
             </p>
           ) : (
             <ResponsiveContainer width="100%" height={190}>

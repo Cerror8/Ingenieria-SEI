@@ -83,9 +83,9 @@ export class TareasRepositorio {
     // documento espejo de esa actividad en la misma sentencia (atómico).
     const { rows } = await this.db.query(
       `WITH nuevo AS (
-         INSERT INTO adjuntos_tarea (tarea_id, usuario_id, nombre, ruta, mime, tamano)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         RETURNING id, nombre, ruta, mime, tamano, creado_en
+         INSERT INTO adjuntos_tarea (tarea_id, usuario_id, nombre, ruta, mime, tamano, fecha_documento)
+         VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::date, (now() AT TIME ZONE 'America/Bogota')::date))
+         RETURNING id, nombre, ruta, mime, tamano, creado_en, fecha_documento
        ), evidencia AS (
          INSERT INTO documentos
            (id, nombre, tipo, carpeta, version, fecha, usuario, estado, proyecto_id,
@@ -96,7 +96,7 @@ export class TareasRepositorio {
                 COALESCE(u.nombre, 'Sistema'), 'En revisión', t.proyecto_id,
                 n.nombre,
                 CASE WHEN n.ruta LIKE 'blob:%' THEN n.ruta ELSE 'tareas/' || n.ruta END,
-                n.mime, n.tamano, (now() AT TIME ZONE 'America/Bogota')::date,
+                n.mime, n.tamano, n.fecha_documento,
                 t.edt_actividad_id, n.id
            FROM nuevo n
            JOIN tareas_tablero t ON t.id = $1
@@ -104,7 +104,7 @@ export class TareasRepositorio {
           WHERE t.edt_actividad_id IS NOT NULL AND t.proyecto_id IS NOT NULL
        )
        SELECT id, nombre, mime, tamano, creado_en AS "creadoEn" FROM nuevo`,
-      [fila.tareaId, fila.usuarioId, fila.nombre, fila.ruta, fila.mime, fila.tamano],
+      [fila.tareaId, fila.usuarioId, fila.nombre, fila.ruta, fila.mime, fila.tamano, fila.fechaDocumento],
     );
     return rows[0];
   }

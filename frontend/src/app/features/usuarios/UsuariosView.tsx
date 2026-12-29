@@ -14,10 +14,14 @@ import { useAuth } from "../../auth/AuthProvider";
 import { SectionHero } from "../../components/SectionHero";
 import { CargandoModule, ErrorModule } from "../../components/DataState";
 import type { Rol, UsuarioAdmin } from "../../types";
+import { AsignarProyectosModal } from "./AsignarProyectosModal";
 
 const ROLES: { id: Rol; label: string; badge: string }[] = [
   { id: "admin", label: "Administrador", badge: "bg-orange-100 text-[#9A3412] border-orange-200" },
+  { id: "licitador", label: "Licitador", badge: "bg-amber-100 text-amber-800 border-amber-200" },
+  { id: "contador", label: "Contador", badge: "bg-emerald-100 text-emerald-800 border-emerald-200" },
   { id: "usuario", label: "Usuario", badge: "bg-slate-100 text-slate-600 border-slate-200" },
+  { id: "externo", label: "Externo", badge: "bg-sky-100 text-sky-800 border-sky-200" },
 ];
 
 const campoCls =
@@ -81,6 +85,7 @@ export function UsuariosView({ onShowToast }: { onShowToast: (msg: string) => vo
   const [aviso, setAviso] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [ocupado, setOcupado] = useState<string | null>(null);
+  const [asignando, setAsignando] = useState<UsuarioAdmin | null>(null);
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -471,6 +476,15 @@ export function UsuariosView({ onShowToast }: { onShowToast: (msg: string) => vo
                           ))}
                         </select>
                       )}
+                      {u.rol === "externo" && (
+                        <button
+                          type="button"
+                          onClick={() => setAsignando(u)}
+                          className="ml-2 rounded-md border border-sky-200 px-2 py-1 text-[10px] font-semibold text-sky-700 transition hover:bg-sky-50"
+                        >
+                          Proyectos
+                        </button>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <button
@@ -677,6 +691,16 @@ export function UsuariosView({ onShowToast }: { onShowToast: (msg: string) => vo
             </form>
           </div>
         </div>
+      )}
+      {asignando && (
+        <AsignarProyectosModal
+          usuario={asignando}
+          onCerrar={() => setAsignando(null)}
+          onGuardado={(mensaje) => {
+            setAsignando(null);
+            onShowToast(mensaje);
+          }}
+        />
       )}
     </div>
   );

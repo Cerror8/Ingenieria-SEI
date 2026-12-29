@@ -1,4 +1,5 @@
 import type { UsuarioSesion } from "../auth/session.js";
+import { esAdministrativo } from "../auth/permisos.js";
 import { NotificacionesRepositorio } from "./repositorio.js";
 
 /** Tareas próximas a vencer visibles para el usuario (todas si es administrador). */
@@ -9,7 +10,7 @@ export class NotificacionesServicio {
   ) {}
 
   async listar() {
-    const verTodas = this.usuario.rol === "admin";
+    const verTodas = esAdministrativo(this.usuario);
     const notificaciones = await this.repo.listar(this.usuario.id, verTodas);
     return {
       notificaciones,

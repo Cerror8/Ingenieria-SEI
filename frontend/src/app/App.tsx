@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import emblemaSei from "../assets/brand/emblema-sei.png";
 import { AuthProvider, useAuth } from "./auth/AuthProvider";
 import { LoginView } from "./features/auth/LoginView";
@@ -23,14 +23,19 @@ function PantallaCarga() {
 
 function RutaPrivada() {
   const { usuario, cargando } = useAuth();
+  const location = useLocation();
   if (cargando) return <PantallaCarga />;
-  return usuario ? <AppShell /> : <Navigate to="/login" replace />;
+  // Se recuerda la dirección pedida para volver a ella después de iniciar sesión.
+  return usuario ? <AppShell /> : <Navigate to="/login" replace state={{ desde: location.pathname }} />;
 }
 
 function RutaPublica({ children }: { children: ReactNode }) {
   const { usuario, cargando } = useAuth();
+  const location = useLocation();
   if (cargando) return <PantallaCarga />;
-  return usuario ? <Navigate to="/" replace /> : <>{children}</>;
+  const desde = (location.state as { desde?: string } | null)?.desde;
+  const destino = desde && desde.startsWith("/") && !desde.startsWith("//") ? desde : "/";
+  return usuario ? <Navigate to={destino} replace /> : <>{children}</>;
 }
 
 export default function App() {
@@ -54,9 +59,8 @@ export default function App() {
               </RutaPublica>
             }
           />
-          <Route path="/" element={<RutaPrivada />} />
           <Route path="/compartido/:token" element={<CompartidoPublicoView />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="/*" element={<RutaPrivada />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

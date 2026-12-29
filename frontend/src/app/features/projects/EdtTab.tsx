@@ -45,6 +45,7 @@ import { calcularUrgencia, fechaCorta, type Urgencia } from "../../lib/urgencia"
 import { nombreCarpeta } from "../../lib/carpetas";
 import type { UsuarioAsignable } from "../../types";
 import { SubirDocumentoModal } from "../documentos/SubirDocumentoModal";
+import { esAdministrativo } from "../../lib/permisos";
 
 const TIPOS: EdtTipoActividad[] = ["Actividad", "Documento", "Acta"];
 
@@ -396,7 +397,7 @@ export function EdtTab({
             <ListChecksIcon />
             {cargandoPlantilla ? "Cargando…" : "Completar checklist"}
           </button>
-          {usuario?.rol === "admin" && (
+          {esAdministrativo(usuario?.rol) && (
             <button
               type="button"
               onClick={() => void sincronizarCorreos()}

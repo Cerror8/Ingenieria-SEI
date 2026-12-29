@@ -36,6 +36,26 @@ export const registroSchema = z.object({
   valores: z.record(z.string(), z.string().max(2000)),
 });
 
+const valoresRegistro = z.record(z.string(), z.string().max(2000));
+
+/** Cambios del modo tabla: filas nuevas, filas editadas y filas eliminadas, en una sola operación. */
+export const sincronizarRegistrosSchema = z.object({
+  crear: z.array(z.object({ valores: valoresRegistro, orden: z.number().int().min(0).max(100_000) })).max(3000).default([]),
+  actualizar: z
+    .array(z.object({ id: z.string().trim().min(1).max(80), valores: valoresRegistro, orden: z.number().int().min(0).max(100_000) }))
+    .max(3000)
+    .default([]),
+  eliminar: z.array(z.string().trim().min(1).max(80)).max(3000).default([]),
+});
+
+/** Filas (ya con los calculados resueltos) para generar el Excel del formato. */
+export const exportarFormatoSchema = z.object({
+  filas: z.array(valoresRegistro).max(5000),
+  proyecto: z.object({ nombre: z.string().trim().min(1).max(300), entidad: z.string().trim().max(300).optional() }).nullish(),
+});
+
+export type CambiosRegistros = z.infer<typeof sincronizarRegistrosSchema>;
+
 export type DatosFormato = z.infer<typeof formatoSchema>;
 export type CambiosFormato = z.infer<typeof actualizarFormatoSchema>;
 
@@ -65,6 +85,7 @@ export type FormatoNuevo = {
 export type RegistroFila = {
   id: string;
   valores: Record<string, string>;
+  orden?: number | null;
   diligenciadoPor: string;
   creadoEn: string;
 };

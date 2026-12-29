@@ -1,4 +1,4 @@
-export type Rol = "admin" | "usuario";
+export type Rol = "admin" | "licitador" | "contador" | "usuario" | "externo";
 
 export type Proveedor = "google" | "local";
 
@@ -48,15 +48,23 @@ export type ViewType =
   | "seguimiento"
   | "presupuesto"
   | "tableros"
+  | "licitaciones"
+  | "contabilidad"
   | "mi-tablero"
   | "calendario"
   | "formatos"
   | "usuarios"
+  | "indicadores"
+  | "oportunidades"
   | "perfil";
 
 export interface Project {
   id: string;
   name: string;
+  correoContacto?: string;
+  celularContacto?: string;
+  tieneLogo?: boolean;
+  miAcceso?: "lectura" | "edicion";
   nombreCorto: string;
   numeroContrato: string;
   organizadores: string;
@@ -66,6 +74,7 @@ export interface Project {
   creadoPor: string | null;
   creadoEn: string;
   liderId: string | null;
+  liderNombre: string | null;
   estructura: string | null;
   line: string;
   tipoContrato: "Obra" | "Interventoría" | "Consultoría";

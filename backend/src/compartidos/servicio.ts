@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { esAdministrativo } from "../auth/permisos.js";
 import { registrarAuditoria } from "../audit.js";
 import type { UsuarioSesion } from "../auth/session.js";
 import { hashToken } from "../auth/session.js";
@@ -63,7 +64,7 @@ export class CompartidosServicio {
   ) {}
 
   private esGestor(liderId: string | null): boolean {
-    return this.usuario.rol === "admin" || liderId === this.usuario.id;
+    return esAdministrativo(this.usuario) || liderId === this.usuario.id;
   }
 
   async crear(datos: DatosCompartido): Promise<EnlaceCompartido> {

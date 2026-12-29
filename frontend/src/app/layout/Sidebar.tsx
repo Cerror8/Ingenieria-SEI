@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, X } from "lucide-react";
-import logoSei from "../../assets/brand/logo-sei.png";
+import emblemaSei from "../../assets/brand/emblema-sei.png";
 import { useAuth } from "../auth/AuthProvider";
-import { NAV_ENTRIES } from "../constants";
+import { NAV_ENTRIES, NAV_EXTERNO } from "../constants";
+import { esAdministrativo, esExterno, puede } from "../lib/permisos";
 
 export function Sidebar({
   currentView,
@@ -74,7 +75,7 @@ export function Sidebar({
         >
           <div className={`flex items-center gap-3 ${collapsed ? "lg:justify-center" : ""}`}>
             <div className="flex h-10 w-14 flex-shrink-0 items-center justify-center overflow-hidden rounded-sm border border-white/15 bg-white px-1">
-              <img src={logoSei} alt="Ingeniería SEI" className="h-8 w-auto max-w-full" />
+              <img src={emblemaSei} alt="SE Ingeniería S.A.S." className="h-8 w-auto max-w-full object-contain" />
             </div>
             <div className={collapsed ? "lg:hidden" : ""}>
               <p className="font-mono text-[10px] font-medium leading-tight tracking-[0.18em] text-white/60">INGENIERÍA</p>
@@ -97,8 +98,11 @@ export function Sidebar({
             collapsed ? "px-3 lg:px-2" : "px-3"
           }`}
         >
-          {NAV_ENTRIES.filter(
-            (entrada) => entrada.type !== "item" || !entrada.adminOnly || usuario?.rol === "admin",
+          {(esExterno(usuario?.rol) ? NAV_EXTERNO : NAV_ENTRIES).filter(
+            (entrada) =>
+              entrada.type !== "item" ||
+              ((!entrada.adminOnly || esAdministrativo(usuario?.rol)) &&
+                (!entrada.permiso || puede(usuario?.rol, entrada.permiso))),
           ).map((entrada) => {
             if (entrada.type === "item") {
               const activo = currentView === entrada.id;

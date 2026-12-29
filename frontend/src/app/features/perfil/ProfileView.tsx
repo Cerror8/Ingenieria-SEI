@@ -20,13 +20,8 @@ import { useAuth } from "../../auth/AuthProvider";
 import { SectionHero } from "../../components/SectionHero";
 import { SelectorTema } from "../../components/ControlTema";
 import type { Tema } from "../../lib/tema";
-import type { Rol } from "../../types";
 import { CarpetasPersonales } from "./CarpetasPersonales";
-
-const ROL_ETIQUETA: Record<Rol, string> = {
-  admin: "Administrador",
-  usuario: "Usuario",
-};
+import { ROL_ETIQUETA } from "../../lib/permisos";
 
 function iniciales(nombre: string) {
   return nombre

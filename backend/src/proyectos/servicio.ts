@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { accesoEdicion, asegurarAccesoProyecto, puede } from "../auth/permisos.js";
 import { registrarAuditoria } from "../audit.js";
 import type { UsuarioSesion } from "../auth/session.js";
 import { withTx, type Db } from "../db.js";
@@ -27,17 +28,28 @@ export class ProyectosServicio {
   ) {}
 
   async listar() {
-    return { proyectos: await this.repo.listar() };
+    if (puede(this.usuario, "todos_los_proyectos")) {
+      return { proyectos: await this.repo.listar() };
+    }
+    return { proyectos: await this.repo.listarAsignados(this.usuario.id) };
   }
 
   async ver(id: string) {
+    await asegurarAccesoProyecto(this.usuario, id);
     const proyecto = await this.repo.obtener(id);
     if (!proyecto) throw new HttpError(404, "Proyecto no encontrado");
     const { indicadores, documentos, actividades, desembolsos } = await this.repo.detalle(id);
-    return { proyecto, indicadores, documentos, actividades, desembolsos };
+    // Los externos no ven los desembolsos del proyecto.
+    const verDesembolsos = puede(this.usuario, "todos_los_proyectos");
+    // Para un externo se informa si tiene acceso de edición (puede subir documentos).
+    const miAcceso = this.usuario.rol === "externo"
+      ? ((await accesoEdicion(this.usuario.id, id)) ? "edicion" : "lectura")
+      : "edicion";
+    return { proyecto: { ...proyecto, miAcceso }, indicadores, documentos, actividades, desembolsos: verDesembolsos ? desembolsos : [] };
   }
 
   async curva(id: string) {
+    await asegurarAccesoProyecto(this.usuario, id);
     const curva = await this.repo.curva(id);
     if (!curva) throw new HttpError(404, "Proyecto no encontrado");
     return curva;
@@ -90,6 +102,8 @@ export class ProyectosServicio {
         organizadores: datos.organizadores,
         entidadContratante: datos.entidadContratante,
         entidadContratista: datos.entidadContratista,
+        correoContacto: datos.correoContacto,
+        celularContacto: datos.celularContacto,
         fechaAsignacion: datos.fechaAsignacion,
         creadoPor: this.usuario.nombre,
         presupuestoNegociacion: datos.presupuestoNegociacion,

@@ -9,12 +9,13 @@ import {
   type TableroResumen,
   type Tarea,
 } from "./modelos.js";
+import { NOMBRE_TABLERO_LIBRE } from "./modelos.js";
 
 type Consulta = Db | typeof pool;
 
 export type FilaTareaNueva = {
   tableroId: string;
-  proyectoId: string;
+  proyectoId: string | null;
   titulo: string;
   descripcion: string;
   responsable: string;
@@ -60,7 +61,9 @@ export class TablerosRepositorio {
   async listarGeneral(proyectoId: string | null, faseId: string | null) {
     const filtros: string[] = [];
     const valores: string[] = [];
-    if (proyectoId) {
+    if (proyectoId === "libres") {
+      filtros.push("t.proyecto_id IS NULL");
+    } else if (proyectoId) {
       valores.push(proyectoId);
       filtros.push(`t.proyecto_id = $${valores.length}`);
     }
@@ -81,14 +84,35 @@ export class TablerosRepositorio {
       valores,
     );
 
-    const { rows: proyectos } = await this.db.query<{ id: string; nombre: string }>(
-      `SELECT DISTINCT p.id, p.nombre
-         FROM tareas_tablero t
-         JOIN proyectos p ON p.id = t.proyecto_id
+    // Todos los proyectos con su avance y cuántas tareas tienen en cada columna (para "Por hacer").
+    const { rows: proyectos } = await this.db.query<{
+      id: string; nombre: string; avance: number; estado: string;
+      porHacer: number; enCurso: number; enRevision: number; completadas: number; total: number;
+    }>(
+      `SELECT p.id, p.nombre, COALESCE(p.avance, 0)::int AS avance, p.estado,
+              COUNT(t.id) FILTER (WHERE t.columna = 'por-hacer')::int AS "porHacer",
+              COUNT(t.id) FILTER (WHERE t.columna = 'en-curso')::int AS "enCurso",
+              COUNT(t.id) FILTER (WHERE t.columna = 'en-revision')::int AS "enRevision",
+              COUNT(t.id) FILTER (WHERE t.columna = 'completado')::int AS completadas,
+              COUNT(t.id)::int AS total
+         FROM proyectos p
+         LEFT JOIN tareas_tablero t ON t.proyecto_id = p.id
+        GROUP BY p.id
         ORDER BY p.nombre`,
     );
 
     return { tareas, proyectos };
+  }
+
+  /** Tablero sin proyecto donde viven las tareas libres; se crea la primera vez que se necesita. */
+  async tableroLibre(creadoPor: string): Promise<string> {
+    const { rows } = await this.db.query<{ id: string }>(
+      "SELECT id FROM tableros WHERE proyecto_id IS NULL AND tipo = 'Manual' AND nombre = $1 ORDER BY creado_en LIMIT 1",
+      [NOMBRE_TABLERO_LIBRE],
+    );
+    if (rows[0]) return rows[0].id;
+    const creado = await this.crearTablero({ nombre: NOMBRE_TABLERO_LIBRE, descripcion: "Tareas generales sin un proyecto específico", creadoPor });
+    return creado.id;
   }
 
   async crearTablero(datos: { nombre: string; descripcion: string; creadoPor: string }) {

@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
   google_id     TEXT UNIQUE,
   password_hash TEXT,
   rol           TEXT NOT NULL DEFAULT 'usuario'
-                CHECK (rol IN ('admin', 'usuario')),
+                CHECK (rol IN ('admin', 'licitador', 'contador', 'usuario', 'externo')),
   activo        BOOLEAN NOT NULL DEFAULT true,
   pendiente_aprobacion BOOLEAN NOT NULL DEFAULT false,
   perfil_editado BOOLEAN NOT NULL DEFAULT false,
@@ -42,7 +42,8 @@ CREATE INDEX IF NOT EXISTS ix_usuarios_rol ON usuarios (rol);
 -- Los roles docente y estudiante se retiraron (2026-11-09): solo admin y usuario.
 UPDATE usuarios SET rol = 'usuario' WHERE rol IN ('docente', 'estudiante');
 ALTER TABLE usuarios DROP CONSTRAINT IF EXISTS usuarios_rol_check;
-ALTER TABLE usuarios ADD CONSTRAINT usuarios_rol_check CHECK (rol IN ('admin', 'usuario'));
+ALTER TABLE usuarios ADD CONSTRAINT usuarios_rol_check
+  CHECK (rol IN ('admin', 'licitador', 'contador', 'usuario', 'externo'));
 
 -- Sesiones opacas: la cookie guarda el token y aquí solo su hash.
 CREATE TABLE IF NOT EXISTS sesiones (

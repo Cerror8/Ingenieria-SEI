@@ -13,8 +13,11 @@ import {
   Presentation,
   RotateCcw,
   Search,
+  Trash2,
   Upload,
 } from "lucide-react";
+import { useAuth } from "../../auth/AuthProvider";
+import { esAdministrativo } from "../../lib/permisos";
 import {
   api,
   mapDocumento,
@@ -88,6 +91,9 @@ function tamanoLegible(bytes: number | null) {
 }
 
 export function DocumentosView() {
+  const { usuario } = useAuth();
+  const puedeEliminar = (doc: Document) =>
+    esAdministrativo(usuario?.rol) || doc.user.trim().toLowerCase() === (usuario?.nombre ?? "").trim().toLowerCase();
   const [cat, setCat] = useState("Todos");
   const [busqueda, setBusqueda] = useState("");
   const [proyectoFiltro, setProyectoFiltro] = useState("");
@@ -549,6 +555,25 @@ export function DocumentosView() {
                   >
                     <Clock className="h-3.5 w-3.5" />
                   </button>
+                  {puedeEliminar(doc) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!window.confirm(`¿Eliminar el documento “${doc.name}”? No se puede deshacer.`)) return;
+                        try {
+                          await api.eliminarDocumento(doc.id);
+                          await cargar();
+                        } catch (e) {
+                          window.alert(e instanceof Error ? e.message : "No se pudo eliminar el documento.");
+                        }
+                      }}
+                      title="Eliminar documento"
+                      aria-label={`Eliminar ${doc.name}`}
+                      className="rounded-lg border border-gray-200 p-1.5 text-gray-400 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               </article>
             );

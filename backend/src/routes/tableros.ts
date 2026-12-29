@@ -13,7 +13,8 @@ const fechaSchema = z
 const tareaSchema = z.object({
   titulo: z.string().trim().min(1, "El título es obligatorio").max(200),
   descripcion: z.string().trim().max(1000).optional().default(""),
-  proyectoId: z.string().trim().min(1, "Selecciona un proyecto").max(40),
+  // Vacío = tarea libre (sin proyecto), que vive en el tablero "Tareas libres".
+  proyectoId: z.string().trim().max(40).nullable().optional().transform((v) => v || null),
   responsableId: z.string().uuid("Responsable inválido").nullable().optional(),
   edtActividadId: z.string().uuid("Actividad EDT inválida").nullable().optional(),
   prioridad: z.enum(PRIORIDADES).optional().default("Media"),
@@ -80,6 +81,16 @@ tableros.get(
   ah(async (req, res) => {
     const tableroId = z.string().uuid().parse(req.params.id);
     res.json(await servicio(res.locals).ver(tableroId));
+  }),
+);
+
+// Tarea libre (sin proyecto): el servidor la ubica en el tablero "Tareas libres".
+tableros.post(
+  "/libre/tareas",
+  ah(async (req, res) => {
+    const datos = tareaSchema.parse({ ...req.body, proyectoId: null, edtActividadId: null });
+    const { tableroId } = await servicio(res.locals).tableroLibre();
+    res.status(201).json(await servicio(res.locals).crearTarea(tableroId, datos));
   }),
 );
 

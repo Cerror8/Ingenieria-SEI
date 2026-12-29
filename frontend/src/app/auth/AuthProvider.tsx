@@ -28,7 +28,7 @@ type ContextoAuth = {
 
 const AuthContext = createContext<ContextoAuth | null>(null);
 
-const MINUTOS_INACTIVIDAD = 10;
+const MINUTOS_INACTIVIDAD = 60;
 const MS_INACTIVIDAD = MINUTOS_INACTIVIDAD * 60 * 1000;
 export const AVISO_SESION_INACTIVA = "sei_aviso_sesion_inactiva";
 
@@ -75,7 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUsuario(null);
   }, []);
 
-  // Cierra la sesión tras 10 minutos sin interacción real del usuario.
+  // Cierra la sesión tras 1 hora sin interacción real del usuario.
   useEffect(() => {
     if (!usuario) return;
 

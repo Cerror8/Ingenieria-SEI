@@ -4,6 +4,7 @@ import {
   Activity, Archive, BookOpen, CheckCircle2, Edit2, Eye, FolderKanban, FolderOpen, MoreVertical,
   Plus, RotateCcw, Search, Trash2, TrendingUp, X,
 } from "lucide-react";
+import { LINEAS_PROYECTO } from "../../../lib/lineas";
 import { api, mapProyecto } from "../../../api/client";
 import { useAuth } from "../../../auth/AuthProvider";
 import { fmt } from "../../../lib/format";
@@ -12,6 +13,7 @@ import { CargandoModule } from "../../../components/DataState";
 import { SectionHero } from "../../../components/SectionHero";
 import { SegmentedTabs } from "../../../components/SegmentedTabs";
 import type { Project } from "../../../types";
+import { esAdministrativo } from "../../../lib/permisos";
 
 type Props = {
   onSelectProject: (id: string) => void;
@@ -104,15 +106,17 @@ export function ProjectsListView({
     }
   };
   const consulta = search.trim().toLocaleLowerCase("es");
-  const lineas = [...new Set(proyectos.map(p => p.line).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
-  const responsables = [...new Set(proyectos.map(p => p.responsible).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+  // Las cuatro líneas oficiales siempre se ofrecen; se suman las de proyectos antiguos.
+  const lineas = [...new Set([...LINEAS_PROYECTO, ...proyectos.map(p => p.line).filter(Boolean)])];
+  const liderDe = (p: Project) => p.liderNombre || "Sin asignar";
+  const responsables = [...new Set(proyectos.map(liderDe))].sort((a, b) => a.localeCompare(b, "es"));
   const filtered = proyectos.filter(p => {
-    const coincideTexto = [p.id, p.name, p.nombreCorto, p.numeroContrato, p.organizadores, p.entidadContratante]
+    const coincideTexto = [p.id, p.name, p.numeroContrato, p.entidadContratante, p.entidadContratista, p.liderNombre]
       .some(valor => (valor ?? "").toLocaleLowerCase("es").includes(consulta));
     return coincideTexto
       && coincideEstado(p.status, statusFilter)
       && (lineFilter === "Todas" || p.line === lineFilter)
-      && (responsibleFilter === "Todos" || p.responsible === responsibleFilter);
+      && (responsibleFilter === "Todos" || liderDe(p) === responsibleFilter);
   });
   const resumen = useMemo(() => {
     const activos = proyectos.filter(p => p.status.startsWith("En ejecución")).length;
@@ -140,7 +144,7 @@ export function ProjectsListView({
 
   return (
     <div className="space-y-5">
-      {paraEliminar && usuario?.rol === "admin" && (
+      {paraEliminar && esAdministrativo(usuario?.rol) && (
         <DeleteProjectDialog proyecto={paraEliminar} onClose={() => setParaEliminar(null)} onDeleted={eliminado} />
       )}
       <SectionHero
@@ -150,7 +154,7 @@ export function ProjectsListView({
         subtitle="Planificación, contratación, supervisión y control en un solo lugar."
         actions={
           <>
-            {usuario?.rol === "admin" && (
+            {esAdministrativo(usuario?.rol) && (
               <button type="button" onClick={() => void crearEjemplo()} disabled={creandoEjemplo} title="Crea un proyecto guía con datos realistas, sin documentos ni actividades vinculadas" className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/10 disabled:cursor-wait disabled:opacity-60">
                 <BookOpen className="h-4 w-4" />{creandoEjemplo ? "Creando ejemplo…" : "Proyecto de ejemplo"}
               </button>
@@ -194,16 +198,16 @@ export function ProjectsListView({
             </div>
           </div>
           <div>
-            <label htmlFor="filtrar-linea-proyectos" className="mb-1.5 block sei-label text-slate-500">Línea / área</label>
+            <label htmlFor="filtrar-linea-proyectos" className="mb-1.5 block sei-label text-slate-500">Tipo de contrato</label>
             <select id="filtrar-linea-proyectos" value={lineFilter} onChange={e => setLineFilter(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#F39200] focus:outline-none focus:ring-4 focus:ring-[#F39200]/15">
-              <option value="Todas">Todas las líneas</option>
+              <option value="Todas">Todos los tipos</option>
               {lineas.map(linea => <option key={linea} value={linea}>{linea}</option>)}
             </select>
           </div>
           <div>
-            <label htmlFor="filtrar-responsable-proyectos" className="mb-1.5 block sei-label text-slate-500">Responsable</label>
+            <label htmlFor="filtrar-responsable-proyectos" className="mb-1.5 block sei-label text-slate-500">Líder del proyecto</label>
             <select id="filtrar-responsable-proyectos" value={responsibleFilter} onChange={e => setResponsibleFilter(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#F39200] focus:outline-none focus:ring-4 focus:ring-[#F39200]/15">
-              <option value="Todos">Todos los responsables</option>
+              <option value="Todos">Todos los líderes</option>
               {responsables.map(responsable => <option key={responsable} value={responsable}>{responsable}</option>)}
             </select>
           </div>
@@ -222,7 +226,7 @@ export function ProjectsListView({
           <table className="w-full min-w-[1050px] text-sm">
             <thead>
               <tr className="border-b border-gray-100 bg-gray-50/60">
-                {["Acciones", "Código", "Proyecto", "N.º contrato", "Línea / área", "Responsable", "Estado", "Avance", "Presupuesto", "Finaliza"].map(h => (
+                {["Acciones", "Código", "Proyecto", "N.º contrato", "Tipo de contrato", "Líder", "Estado", "Avance", "Presupuesto", "Finaliza"].map(h => (
                   <th key={h} scope="col" className={`whitespace-nowrap px-4 py-3 sei-label text-slate-500 ${["Presupuesto", "Finaliza"].includes(h) ? "text-right" : "text-left"}`}>{h}</th>
                 ))}
               </tr>
@@ -246,14 +250,13 @@ export function ProjectsListView({
                         onCerrar={cerrarMenu}
                         onDocumentos={() => { cerrarMenu(); onDocumentsProject(p.id); }}
                         onEliminar={() => { cerrarMenu(); setAviso(null); setParaEliminar(p); }}
-                        esAdmin={usuario?.rol === "admin"}
+                        esAdmin={esAdministrativo(usuario?.rol)}
                       />
                     </div>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3"><span className="font-mono text-xs font-black text-orange-700">{p.id}</span></td>
                   <td className="px-4 py-3">
-                    <p className="min-w-[160px] max-w-[260px] break-words text-sm font-black text-[#9A3412]">{p.nombreCorto || p.name}</p>
-                    {p.nombreCorto && <p className="mt-1 max-w-[260px] break-words text-xs text-gray-500">{p.name}</p>}
+                    <p className="min-w-[160px] max-w-[260px] break-words text-sm font-black text-[#9A3412]">{p.name}</p>
                   </td>
                   <td className="px-4 py-3">
                     <span className="inline-block rounded border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 font-mono text-xs font-bold text-indigo-700">{p.numeroContrato || "No registrado"}</span>
@@ -261,7 +264,7 @@ export function ProjectsListView({
                   <td className="px-4 py-3">
                     <span className="inline-block rounded border border-sky-100 bg-sky-50 px-1.5 py-0.5 text-xs font-bold text-sky-700">{p.line}</span>
                   </td>
-                  <td className="px-4 py-3 text-xs text-gray-600">{p.responsible}</td>
+                  <td className="px-4 py-3 text-xs text-gray-600">{liderDe(p)}</td>
                   <td className="px-4 py-3"><StatusBadge status={p.status} /></td>
                   <td className="px-4 py-3">
                     <div className="flex min-w-[100px] items-center gap-2">
@@ -451,7 +454,7 @@ function DeleteProjectDialog({ proyecto, onClose, onDeleted }: {
   const sinVinculos = preparacion?.puedeEliminar === true && RELACIONADOS.every(([key]) => preparacion.relacionados[key] === 0);
   const cascada = !sinVinculos && forzar;
   const puedeConfirmar = sinVinculos || cascada;
-  const permitido = usuario?.rol === "admin" && !cargando && !eliminando && puedeConfirmar && confirmacion === proyecto.id;
+  const permitido = esAdministrativo(usuario?.rol) && !cargando && !eliminando && puedeConfirmar && confirmacion === proyecto.id;
   const eliminar = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!permitido || eliminandoRef.current) return;
@@ -475,7 +478,7 @@ function DeleteProjectDialog({ proyecto, onClose, onDeleted }: {
         <h2 id="eliminar-proyecto-titulo" className="text-lg font-bold text-gray-900">Eliminar proyecto</h2>
         <button type="button" onClick={onClose} disabled={eliminando} autoFocus title={`Cerrar eliminación de ${proyecto.id}`} aria-label={`Cerrar eliminación de ${proyecto.id}`} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 disabled:opacity-60"><X className="h-4 w-4" /></button>
       </div>
-      <p id="eliminar-proyecto-descripcion" className="mt-2 break-words text-sm text-gray-600"><strong>{proyecto.id}</strong> — {proyecto.nombreCorto || proyecto.name}. Esta acción es permanente. Si el proyecto tiene registros vinculados, podrás borrarlos en cascada con una confirmación adicional.</p>
+      <p id="eliminar-proyecto-descripcion" className="mt-2 break-words text-sm text-gray-600"><strong>{proyecto.id}</strong> — {proyecto.name}. Esta acción es permanente. Si el proyecto tiene registros vinculados, podrás borrarlos en cascada con una confirmación adicional.</p>
       {cargando && <p role="status" className="mt-4 text-sm text-gray-500">Comprobando registros vinculados…</p>}
       {preparacion && (
         <>

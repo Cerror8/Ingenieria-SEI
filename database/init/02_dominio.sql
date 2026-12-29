@@ -890,3 +890,14 @@ ALTER TABLE proyecto_presupuesto_movimientos ADD COLUMN IF NOT EXISTS linea_pres
 CREATE INDEX IF NOT EXISTS ix_presupuesto_movimientos_linea ON proyecto_presupuesto_movimientos (linea_presupuesto_id);
 CREATE INDEX IF NOT EXISTS ix_presupuesto_movimientos_fecha
   ON proyecto_presupuesto_movimientos (proyecto_id, fecha);
+
+-- Acceso por proyecto para usuarios externos (2026-12): un externo solo ve los proyectos asignados aquí.
+CREATE TABLE IF NOT EXISTS proyecto_miembros (
+  proyecto_id  TEXT NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
+  usuario_id   UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  acceso       TEXT NOT NULL DEFAULT 'lectura' CHECK (acceso IN ('lectura', 'edicion')),
+  asignado_por UUID REFERENCES usuarios(id) ON DELETE SET NULL,
+  creado_en    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (proyecto_id, usuario_id)
+);
+CREATE INDEX IF NOT EXISTS ix_proyecto_miembros_usuario ON proyecto_miembros (usuario_id);

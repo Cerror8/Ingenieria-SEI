@@ -2,8 +2,9 @@ import crypto from "node:crypto";
 import { registrarAuditoria } from "../audit.js";
 import type { UsuarioSesion } from "../auth/session.js";
 import { HttpError } from "../http.js";
-import type { CambiosFormato, DatosFormato } from "./modelos.js";
+import type { CambiosFormato, CambiosRegistros, DatosFormato } from "./modelos.js";
 import { FormatosRepositorio } from "./repositorio.js";
+import { exportarFormatoExcel } from "./exportar.js";
 
 /** Casos de uso de formatos de referencia y sus registros diligenciados. */
 export class FormatosServicio {
@@ -91,6 +92,42 @@ export class FormatosServicio {
   async registros(formatoId: string) {
     if (!(await this.repo.activo(formatoId))) throw new HttpError(404, "Formato no encontrado");
     return { registros: await this.repo.listarRegistros(formatoId) };
+  }
+
+  async sincronizarRegistros(formatoId: string, cambios: CambiosRegistros) {
+    const campos = await this.repo.campos(formatoId);
+    if (!campos) throw new HttpError(404, "Formato no encontrado");
+    // Solo se guardan los campos del formato; los que falten quedan vacíos.
+    const normalizar = (valores: Record<string, string>) =>
+      Object.fromEntries(campos.map((campo) => [campo, (valores[campo] ?? "").trim()]));
+    const resultado = await this.repo.sincronizarRegistros(
+      formatoId,
+      {
+        crear: cambios.crear.map((fila) => ({ id: crypto.randomUUID(), valores: normalizar(fila.valores), orden: fila.orden })),
+        actualizar: cambios.actualizar.map((fila) => ({ ...fila, valores: normalizar(fila.valores) })),
+        eliminar: cambios.eliminar,
+      },
+      this.usuario.nombre,
+    );
+    await registrarAuditoria({
+      usuario: this.usuario.nombre,
+      accion: "Diligenciamiento",
+      entidad: "Formato",
+      registro: formatoId,
+      nuevo: `${resultado.creados} nueva(s), ${resultado.actualizados} editada(s), ${resultado.eliminados} eliminada(s)`,
+    });
+    return { ...resultado, registros: await this.repo.listarRegistros(formatoId) };
+  }
+
+  async exportar(formatoId: string, datos: { filas: Array<Record<string, string>>; proyecto?: { nombre: string; entidad?: string } | null }) {
+    const formato = (await this.repo.listar()).find((f) => f.id === formatoId);
+    if (!formato) throw new HttpError(404, "Formato no encontrado");
+    const contenido = await exportarFormatoExcel({
+      formato: { id: formato.id, nombre: formato.nombre, campos: formato.campos },
+      filas: datos.filas,
+      proyecto: datos.proyecto ?? null,
+    });
+    return { nombre: formato.nombre, contenido };
   }
 
   async crearRegistro(formatoId: string, valores: Record<string, string>) {

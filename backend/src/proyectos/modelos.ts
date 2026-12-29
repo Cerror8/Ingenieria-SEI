@@ -26,7 +26,10 @@ export const CAMPOS_PROYECTO = `
   dias_restantes AS "diasRestantes", dependencia, objetivo,
   nombre_corto AS "nombreCorto", numero_contrato AS "numeroContrato", organizadores,
   entidad_contratante AS "entidadContratante", entidad_contratista AS "entidadContratista",
-  fecha_asignacion AS "fechaAsignacion", creado_por AS "creadoPor", creado_en AS "creadoEn"
+  fecha_asignacion AS "fechaAsignacion", creado_por AS "creadoPor", creado_en AS "creadoEn",
+  correo_contacto AS "correoContacto", celular_contacto AS "celularContacto",
+  (logo_ruta IS NOT NULL) AS "tieneLogo",
+  (SELECT u.nombre FROM usuarios u WHERE u.id = proyectos.lider_id) AS "liderNombre"
 `;
 
 export const CAMPOS_ACTIVIDAD = `
@@ -56,6 +59,8 @@ export const camposEditablesSchema = z.object({
   organizadores: z.string().trim().max(2000),
   entidadContratante: z.string().trim().max(200),
   entidadContratista: z.string().trim().max(200),
+  correoContacto: z.union([z.literal(""), z.string().trim().email("Correo de contacto inválido").max(160)]),
+  celularContacto: z.string().trim().max(30).regex(/^[0-9+()\s-]*$/, "Celular inválido"),
   fechaAsignacion: fechaSchema.nullable(),
   linea: z.string().trim().min(1, "La línea es obligatoria").max(120),
   tipoContrato: z.enum(TIPOS_CONTRATO),
@@ -82,6 +87,8 @@ export const proyectoSchema = camposEditablesSchema.extend({
   nombreCorto: camposEditablesSchema.shape.nombreCorto.min(1, "El nombre corto es obligatorio"),
   numeroContrato: camposEditablesSchema.shape.numeroContrato.min(1, "El número de contrato es obligatorio"),
   organizadores: camposEditablesSchema.shape.organizadores.optional().default(""),
+  correoContacto: camposEditablesSchema.shape.correoContacto.optional().default(""),
+  celularContacto: camposEditablesSchema.shape.celularContacto.optional().default(""),
   entidadContratante: camposEditablesSchema.shape.entidadContratante.min(1, "La entidad contratante es obligatoria"),
   entidadContratista: camposEditablesSchema.shape.entidadContratista.min(1, "La entidad contratista es obligatoria"),
   fechaAsignacion: fechaSchema,
@@ -159,6 +166,7 @@ export const COLUMNAS_EDITABLES: Record<keyof z.infer<typeof camposEditablesSche
   nombre: "nombre", nombreCorto: "nombre_corto", numeroContrato: "numero_contrato",
   organizadores: "organizadores", entidadContratante: "entidad_contratante",
   entidadContratista: "entidad_contratista", fechaAsignacion: "fecha_asignacion",
+  correoContacto: "correo_contacto", celularContacto: "celular_contacto",
   linea: "linea", tipoContrato: "tipo_contrato", estructura: "estructura",
   responsable: "responsable", liderId: "lider_id",
   estado: "estado", dependencia: "dependencia", objetivo: "objetivo", presupuesto: "presupuesto",
@@ -175,6 +183,7 @@ export type ProyectoFila = {
   estructura: string | null;
   responsable: string;
   liderId: string | null;
+  liderNombre: string | null;
   estado: string;
   avance: number;
   tipoContrato: string;

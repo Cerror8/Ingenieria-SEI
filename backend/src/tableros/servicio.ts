@@ -1,4 +1,5 @@
 import { registrarAuditoria } from "../audit.js";
+import { esAdministrativo } from "../auth/permisos.js";
 import type { UsuarioSesion } from "../auth/session.js";
 import { withTx, type Db } from "../db.js";
 import { HttpError } from "../http.js";
@@ -53,22 +54,29 @@ export class TablerosServicio {
     return { tablero, tareas: await this.repo.listarTareas(tableroId) };
   }
 
-  async crearTarea(tableroId: string, datos: DatosTarea) {
+  /** Id del tablero de tareas libres (sin proyecto). */
+  async tableroLibre() {
+    return { tableroId: await this.repo.tableroLibre(this.usuario.id) };
+  }
+
+  async crearTarea(tableroIdPedido: string, datos: DatosTarea) {
+    // Tarea libre: sin proyecto, siempre en el tablero "Tareas libres".
+    const tableroId = datos.proyectoId ? tableroIdPedido : await this.repo.tableroLibre(this.usuario.id);
     const tablero = await this.repo.proyectoDeTablero(tableroId);
     if (!tablero) throw new HttpError(404, "Tablero no encontrado");
     if (tablero.proyectoId && tablero.proyectoId !== datos.proyectoId) {
       throw new HttpError(400, "Este tablero pertenece a otro proyecto.");
     }
 
-    const proyecto = await this.repo.proyecto(datos.proyectoId);
-    if (!proyecto) throw new HttpError(400, "El proyecto seleccionado no existe.");
+    const proyecto = datos.proyectoId ? await this.repo.proyecto(datos.proyectoId) : null;
+    if (datos.proyectoId && !proyecto) throw new HttpError(400, "El proyecto seleccionado no existe.");
 
     const asignado = await this.resolverResponsable(datos.responsableId, "Sin asignar");
-    const edtActividadId = await this.resolverEdtActividad(datos.edtActividadId, proyecto.id);
+    const edtActividadId = proyecto ? await this.resolverEdtActividad(datos.edtActividadId, proyecto.id) : null;
 
     const id = await this.repo.crearTarea({
       tableroId,
-      proyectoId: proyecto.id,
+      proyectoId: proyecto?.id ?? null,
       titulo: datos.titulo,
       descripcion: datos.descripcion,
       responsable: asignado.nombre ?? "Sin asignar",
@@ -90,7 +98,7 @@ export class TablerosServicio {
       accion: "Creación",
       entidad: "Tarea de tablero",
       registro: datos.titulo,
-      nuevo: `Proyecto: ${proyecto.id} · Por hacer`,
+      nuevo: `${proyecto ? `Proyecto: ${proyecto.id}` : "Tarea libre"} · Por hacer`,
     });
 
     const tarea = await this.responder(tableroId, id);
@@ -323,7 +331,7 @@ export class TablerosServicio {
   }
 
   async eliminar(tableroId: string, tareaId: string) {
-    if (this.usuario.rol !== "admin") {
+    if (!esAdministrativo(this.usuario)) {
       throw new HttpError(403, "Solo un administrador puede eliminar tareas.");
     }
 

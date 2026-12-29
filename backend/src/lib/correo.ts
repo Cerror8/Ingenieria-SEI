@@ -17,7 +17,7 @@ type Correo = {
 
 type Detalle = { etiqueta: string; valor: string };
 
-type Plantilla = {
+export type Plantilla = {
   titulo: string;
   intro: string;
   detalles?: Detalle[];
@@ -127,7 +127,7 @@ function escapar(valor: string): string {
     .replaceAll('"', "&quot;");
 }
 
-function plantilla({ titulo, intro, detalles = [], cta, nota }: Plantilla): string {
+export function plantilla({ titulo, intro, detalles = [], cta, nota }: Plantilla): string {
   const filas = detalles
     .map(
       (d) => `
@@ -287,7 +287,7 @@ export async function adminsParaCorreo(): Promise<AdminCorreo[]> {
   const { rows } = await pool.query<AdminCorreo>(
     `SELECT nombre, lower(email) AS email
        FROM usuarios
-      WHERE rol = 'admin' AND activo = true
+      WHERE rol IN ('admin', 'licitador') AND activo = true
       ORDER BY nombre`,
   );
   return rows;

@@ -1,4 +1,5 @@
 import { registrarAuditoria } from "../audit.js";
+import { esAdministrativo } from "../auth/permisos.js";
 import type { UsuarioSesion } from "../auth/session.js";
 import { HttpError } from "../http.js";
 import {
@@ -25,6 +26,7 @@ export type OpcionesAdjunto = {
   archivo?: ArchivoRecibido;
   directo: boolean;
   archivoDirecto: unknown;
+  fechaDocumento?: string | null;
 };
 
 /** Casos de uso de comentarios y adjuntos de tareas de tablero. */
@@ -61,7 +63,7 @@ export class TareasServicio {
 
     const comentario = await this.repo.comentario(comentarioId, tareaId);
     if (!comentario) throw new HttpError(404, "Comentario no encontrado");
-    if (comentario.usuarioId !== this.usuario.id && this.usuario.rol !== "admin") {
+    if (comentario.usuarioId !== this.usuario.id && !esAdministrativo(this.usuario)) {
       throw new HttpError(403, "Solo el autor o un administrador pueden eliminar el comentario.");
     }
 
@@ -93,6 +95,7 @@ export class TareasServicio {
         ruta: clave,
         mime: meta?.mime ?? archivo?.mimetype ?? null,
         tamano: info?.tamano ?? archivo?.size ?? 0,
+        fechaDocumento: /^\d{4}-\d{2}-\d{2}$/.test(opciones.fechaDocumento ?? "") ? opciones.fechaDocumento! : null,
       });
 
       await registrarAuditoria({
@@ -129,7 +132,7 @@ export class TareasServicio {
 
     const adjunto = await this.repo.adjunto(adjuntoId, tareaId);
     if (!adjunto) throw new HttpError(404, "Adjunto no encontrado");
-    if (adjunto.usuarioId !== this.usuario.id && this.usuario.rol !== "admin") {
+    if (adjunto.usuarioId !== this.usuario.id && !esAdministrativo(this.usuario)) {
       throw new HttpError(403, "Solo quien subió el archivo o un administrador pueden eliminarlo.");
     }
 

@@ -1,5 +1,10 @@
-import "dotenv/config";
+import dotenv from "dotenv";
 import pg from "pg";
+
+// Variables principales y, aparte, las credenciales de correo (SMTP/IMAP) en .env.correo.
+// dotenv no sobrescribe lo ya definido, así que .env y el entorno del servidor tienen prioridad.
+dotenv.config();
+dotenv.config({ path: ".env.correo" });
 
 // BIGINT/COUNT llegan como texto por defecto; los pasamos a número.
 pg.types.setTypeParser(20, (v) => parseInt(v, 10));

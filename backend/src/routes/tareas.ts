@@ -104,6 +104,7 @@ tareas.post(
         archivo,
         directo,
         archivoDirecto: (req.body as { archivo?: unknown }).archivo,
+        fechaDocumento: (req.body as { fechaDocumento?: string }).fechaDocumento ?? null,
       });
       res.status(201).json(resultado);
     } catch (e) {
