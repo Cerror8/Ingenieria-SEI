@@ -1,4 +1,4 @@
-# Base de datos · Ingeniería SEI
+# Base de datos · SE Ingeniería SAS
 
 ## Contenedor
 
@@ -59,7 +59,7 @@ Los archivos de `backups/` están ignorados por Git.
 | Archivo | Contenido |
 |---------|-----------|
 | `init/01_schema.sql` | Esquema `app`, función `touch_actualizado_en()`, usuarios y sesiones |
-| `init/02_dominio.sql` | Proyectos, indicadores, documentos, informes, actividades, auditoría, tableros, calendario y entidades RAP |
+| `init/02_dominio.sql` | Proyectos, indicadores, documentos, informes, actividades, auditoría, tableros y calendario |
 | `init/03_seed.sql` | Sin datos de ejemplo: la base arranca vacía |
 
 Los scripts de `database/init/` solo se ejecutan cuando el volumen está vacío. Para aplicar cambios sobre un volumen existente:
@@ -473,19 +473,9 @@ Eventos y reuniones propios de cada usuario. Las tareas no se duplican aquí: el
 
 Índice `ix_eventos_calendario_usuario` sobre `(usuario_id, fecha_inicio)`.
 
-### Dominio RAP
-
-| Tabla | Propósito |
-|-------|-----------|
-| `programas` | Programas académicos (`codigo`, `nombre`, `nivel`, `facultad`) |
-| `asignaturas` | Asignaturas por programa (`codigo`, `nombre`, `semestre`, `creditos`) |
-| `resultados_aprendizaje` | Resultados por asignatura (`codigo`, `descripcion`, `nivel`, `estado`) |
-| `evaluaciones` | Evaluaciones por resultado (`nombre`, `tipo`, `peso`, `fecha`) |
-| `evidencias` | Evidencias por evaluación (`nombre`, `tipo`, `url`, `cargada_por`, `fecha`) |
-
 ## Datos iniciales
 
-La base arranca **sin datos de ejemplo**. `03_seed.sql` no inserta registros: los proyectos, indicadores, documentos, informes, actividades, tableros y el dominio RAP se cargarán con los documentos definitivos.
+La base arranca **sin datos de ejemplo**. `03_seed.sql` no inserta registros: los proyectos, indicadores, documentos, informes, actividades, y tableros se cargarán con los documentos definitivos.
 
 El único registro creado automáticamente es el administrador local, y lo hace el backend al arrancar con `ADMIN_EMAIL` y `ADMIN_PASSWORD`. El primer tablero de trabajo se crea desde la interfaz, en el módulo **Tableros**.
 

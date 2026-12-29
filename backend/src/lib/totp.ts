@@ -89,7 +89,7 @@ export function verificarTotp(secreto: string, codigo: string, ventana = 1): boo
   return false;
 }
 
-export function urlOtpauth(secreto: string, email: string, emisor = "Ingeniería SEI"): string {
+export function urlOtpauth(secreto: string, email: string, emisor = "SE Ingeniería SAS"): string {
   const etiqueta = encodeURIComponent(`${emisor}:${email}`);
   const parametros = new URLSearchParams({
     secret: secreto,

@@ -298,6 +298,10 @@
     font-weight: 600;
     letter-spacing: 0.14em;
     text-transform: uppercase;
+  }
+
+  /* Color gris solo si el encabezado no trae su propio color (ej. cabecera naranja con texto blanco). */
+  .sei-app table thead th:not([class*="text-"]) {
     color: #64748b;
   }
 
@@ -617,7 +621,10 @@
 }
 
 /* Tablas del área de trabajo */
-.dark .sei-app table thead th { color: #9aa1aa; }
+.dark .sei-app table thead th:not([class*="text-"]) { color: #9aa1aa; }
+.dark .sei-app table thead th.text-white,
+.dark .bg-\[\#C2410C\].text-white,
+.dark .bg-\[\#C2410C\] .text-white { color: #ffffff; }
 .dark .sei-app table tbody td { border-bottom-color: rgba(255, 255, 255, 0.07); }
 .dark .sei-app table tbody tr:hover { background-color: rgba(243, 146, 0, 0.07); }
 
@@ -625,3 +632,63 @@
 .dark select,
 .dark input,
 .dark textarea { color-scheme: dark; }
+
+/* ── Tema oscuro: tonos que faltaban (cuadros informativos, etiquetas y tablas nuevas) ── */
+.dark .bg-sky-100 { background-color: rgba(14, 165, 233, 0.18); }
+.dark .bg-sky-50\/70 { background-color: rgba(14, 165, 233, 0.1); }
+.dark .border-sky-100 { border-color: rgba(14, 165, 233, 0.18); }
+.dark .border-sky-300 { border-color: rgba(56, 189, 248, 0.45); }
+.dark .text-sky-800 { color: #7dd3fc; }
+.dark .bg-blue-50\/60 { background-color: rgba(59, 130, 246, 0.1); }
+.dark .bg-blue-100 { background-color: rgba(59, 130, 246, 0.2); }
+.dark .border-blue-100 { border-color: rgba(59, 130, 246, 0.2); }
+.dark .border-blue-300 { border-color: rgba(96, 165, 250, 0.45); }
+.dark .text-blue-800 { color: #93c5fd; }
+.dark .text-blue-600 { color: #60a5fa; }
+.dark .text-orange-800 { color: #fdba74; }
+.dark .text-orange-800\/70,
+.dark .text-orange-700\/70,
+.dark .text-orange-700\/80 { color: rgba(253, 186, 116, 0.8); }
+.dark .border-orange-300 { border-color: rgba(251, 146, 60, 0.45); }
+.dark .border-orange-400 { border-color: rgba(251, 146, 60, 0.6); }
+.dark .border-amber-300 { border-color: rgba(251, 191, 36, 0.45); }
+.dark .text-amber-900 { color: #fde68a; }
+.dark .bg-amber-50\/40 { background-color: rgba(245, 158, 11, 0.08); }
+.dark .bg-yellow-50 { background-color: rgba(234, 179, 8, 0.1); }
+.dark .text-emerald-900 { color: #a7f3d0; }
+.dark .border-emerald-300 { border-color: rgba(52, 211, 153, 0.45); }
+.dark .text-green-600 { color: #4ade80; }
+.dark .text-red-800 { color: #fca5a5; }
+.dark .border-red-400 { border-color: rgba(248, 113, 113, 0.6); }
+.dark .text-rose-600 { color: #fb7185; }
+.dark .text-rose-800 { color: #fda4af; }
+.dark .text-violet-800 { color: #c4b5fd; }
+.dark .text-violet-600 { color: #a78bfa; }
+.dark .bg-violet-50\/60 { background-color: rgba(139, 92, 246, 0.1); }
+.dark .bg-violet-100 { background-color: rgba(139, 92, 246, 0.2); }
+.dark .border-violet-100 { border-color: rgba(139, 92, 246, 0.2); }
+.dark .border-violet-300 { border-color: rgba(167, 139, 250, 0.45); }
+.dark .bg-purple-50 { background-color: rgba(168, 85, 247, 0.12); }
+.dark .border-purple-200 { border-color: rgba(168, 85, 247, 0.3); }
+.dark .text-purple-700 { color: #d8b4fe; }
+.dark .text-purple-600 { color: #c084fc; }
+.dark .bg-slate-50\/40,
+.dark .bg-slate-50\/50 { background-color: rgba(255, 255, 255, 0.035); }
+.dark .bg-slate-100\/80 { background-color: rgba(255, 255, 255, 0.06); }
+.dark .hover\:bg-sky-50:hover { background-color: rgba(14, 165, 233, 0.1); }
+.dark .hover\:bg-sky-100:hover { background-color: rgba(14, 165, 233, 0.18); }
+.dark .hover\:bg-emerald-50:hover,
+.dark .hover\:bg-emerald-100:hover,
+.dark .hover\:bg-green-100:hover { background-color: rgba(16, 185, 129, 0.16); }
+.dark .hover\:bg-amber-100:hover { background-color: rgba(245, 158, 11, 0.18); }
+.dark .hover\:bg-violet-50:hover,
+.dark .hover\:bg-violet-100:hover { background-color: rgba(139, 92, 246, 0.16); }
+.dark .hover\:bg-rose-50:hover { background-color: rgba(244, 63, 94, 0.12); }
+.dark .hover\:border-slate-300:hover,
+.dark .hover\:border-gray-200:hover { border-color: rgba(255, 255, 255, 0.2); }
+.dark .hover\:border-orange-200:hover,
+.dark .hover\:border-orange-100:hover { border-color: rgba(251, 146, 60, 0.35); }
+/* Selector de fechas legible en oscuro */
+.dark input[type="date"] { color-scheme: dark; }
+.dark .ring-blue-200 { --tw-ring-color: rgba(59, 130, 246, 0.35); }
+.dark .ring-orange-200 { --tw-ring-color: rgba(251, 146, 60, 0.35); }

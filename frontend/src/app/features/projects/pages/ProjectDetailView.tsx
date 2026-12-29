@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   FileText, FolderKanban, ChevronRight,
-  Download, Eye, Edit2, ArrowLeft, X, Upload,
-  Clock, Sliders, Archive, FileUp, ListChecks, Trash2
+  Download, Edit2, ArrowLeft, X, Upload,
+  Sliders, Archive, FileUp, ListChecks
 } from "lucide-react";
 import {
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, LineChart, Line,
@@ -18,6 +18,7 @@ import { SubirDocumentoModal } from "../../documentos/SubirDocumentoModal";
 import { ActualizarDocumentoModal } from "../../documentos/ActualizarDocumentoModal";
 import { ChecklistDocumentalModal } from "../ChecklistDocumentalModal";
 import { VistaGeneralCarpetas } from "../../documentos/VistaGeneralCarpetas";
+import { ExploradorDocumentos } from "../../documentos/ExploradorDocumentos";
 import { EdtTab } from "../EdtTab";
 import { GanttTab } from "../GanttTab";
 import { PresupuestoTab } from "../PresupuestoTab";
@@ -234,11 +235,11 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
             )}
             <div
               className="flex flex-shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-sm"
-              title="SE Ingeniería S.A.S."
+              title="SE Ingeniería SAS"
             >
               <img
                 src={logoSei}
-                alt="SE Ingeniería S.A.S."
+                alt="SE Ingeniería SAS"
                 className="h-8 w-auto sm:h-9"
               />
             </div>
@@ -679,106 +680,34 @@ export function ProjectDetailView({ projectId, initialTab = "resumen", onBack, o
                   }
                 />
               ) : (
-              <div className="rounded-lg border border-slate-200/80 overflow-hidden">
-                <div className="overflow-x-auto">
-                <table className="w-full min-w-[1000px] text-sm">
-                  <thead>
-                    <tr className="bg-gray-50/60 border-b border-gray-100">
-                      {["Nombre", "N.º documento", "Tipo", "Versión", "Fecha documento", "Fecha subida", "Usuario", "Estado", "Acciones"].map(h => (
-                        <th key={h} className="text-left px-4 py-2.5 sei-label text-slate-500">{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-50">
-                    {filteredDocs.length === 0 && (
-                      <tr>
-                        <td colSpan={9} className="px-4 py-8 text-center text-xs text-gray-400">
-                          {projDocs.length === 0
-                            ? "Este proyecto aún no tiene documentos. Carga el primero o actualiza desde un ZIP."
-                            : "No hay documentos que coincidan con el tipo y la carpeta seleccionados."}
-                        </td>
-                      </tr>
-                    )}
-                    {filteredDocs.map(doc => (
-                      <tr key={doc.id} className="hover:bg-gray-50/50">
-                        <td className="px-4 py-2.5">
-                          <div className="flex items-center gap-2">
-                            <FileText className="w-3.5 h-3.5 text-gray-300 flex-shrink-0" />
-                            <span className="text-sm font-semibold text-gray-800">{doc.name}</span>
-                          </div>
-                          {doc.folder && (
-                            <p className="mt-0.5 pl-[22px] text-[10px] text-gray-400" title={doc.folder}>
-                              {nombreCarpeta(doc.folder)}
-                            </p>
-                          )}
-                          {doc.edtActividadId && (
-                            <button
-                              type="button"
-                              onClick={() => setTab("edt")}
-                              className="ml-[22px] mt-1 inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-sky-700 transition hover:bg-sky-100"
-                            >
-                              Vinculado al EDT
-                            </button>
-                          )}
-                        </td>
-                        <td className="px-4 py-2.5 text-xs text-gray-500">{doc.documentNumber ?? "—"}</td>
-                        <td className="px-4 py-2.5 text-xs text-gray-500">{doc.type}</td>
-                        <td className="px-4 py-2.5 font-mono text-xs text-gray-400">{doc.version}</td>
-                        <td className="px-4 py-2.5 text-xs text-gray-500">{doc.documentDate}</td>
-                        <td className="px-4 py-2.5 text-xs text-gray-500">{doc.date}</td>
-                        <td className="px-4 py-2.5 text-xs text-gray-500">{doc.user}</td>
-                        <td className="px-4 py-2.5">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${doc.status === "Aprobado" ? "bg-green-50 text-green-700" : doc.status === "En revisión" ? "bg-amber-50 text-amber-700" : "bg-gray-100 text-gray-600"}`}>
-                            {doc.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <div className="flex items-center gap-0.5">
-                            <button
-                              type="button"
-                              disabled={!doc.fileName}
-                              onClick={() => window.open(api.documentoArchivoUrl(doc.id), "_blank", "noopener,noreferrer")}
-                              title="Ver"
-                              className="p-1 text-gray-300 hover:text-orange-600 hover:bg-orange-50 rounded transition-colors disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={!doc.fileName}
-                              onClick={() => { window.location.href = api.documentoArchivoUrl(doc.id, true); }}
-                              title="Descargar"
-                              className="p-1 text-gray-300 hover:text-orange-600 hover:bg-orange-50 rounded transition-colors disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                            </button>
-                            {!externo && <button type="button" onClick={() => setDocEditando(doc)} className="p-1 text-gray-300 hover:text-amber-600 hover:bg-amber-50 rounded transition-colors" title="Nueva versión"><Clock className="w-3.5 h-3.5" /></button>}
-                            {(esAdministrativo(usuario?.rol) || doc.user.trim().toLowerCase() === (usuario?.nombre ?? "").trim().toLowerCase()) && (
-                              <button
-                                type="button"
-                                title="Eliminar (por ejemplo, si se subió el archivo equivocado)"
-                                onClick={async () => {
-                                  if (!window.confirm(`¿Eliminar el documento “${doc.name}”? No se puede deshacer.`)) return;
-                                  try {
-                                    await api.eliminarDocumento(doc.id);
-                                    await recargarDocs();
-                                  } catch (e) {
-                                    window.alert(e instanceof Error ? e.message : "No se pudo eliminar el documento.");
-                                  }
-                                }}
-                                className="p-1 text-gray-300 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                </div>
-              </div>
+              <ExploradorDocumentos
+                carpetas={
+                  docFolder === "Todas" || docFolder === DOC_SIN_CARPETA
+                    ? docFolder === DOC_SIN_CARPETA ? [] : carpetas
+                    : carpetas.filter((c) => c === docFolder || c.startsWith(`${docFolder}/`))
+                }
+                documentos={filteredDocs}
+                mensajeVacio={
+                  projDocs.length === 0
+                    ? "Este proyecto aún no tiene documentos. Carga el primero o actualiza desde un ZIP."
+                    : "No hay documentos que coincidan con el tipo y la carpeta seleccionados."
+                }
+                puedeEditar={!externo}
+                puedeEliminar={(doc) =>
+                  esAdministrativo(usuario?.rol) || doc.user.trim().toLowerCase() === (usuario?.nombre ?? "").trim().toLowerCase()
+                }
+                onEditar={(doc) => setDocEditando(doc)}
+                onEliminar={async (doc) => {
+                  if (!window.confirm(`¿Eliminar el documento “${doc.name}”? No se puede deshacer.`)) return;
+                  try {
+                    await api.eliminarDocumento(doc.id);
+                    await recargarDocs();
+                  } catch (e) {
+                    window.alert(e instanceof Error ? e.message : "No se pudo eliminar el documento.");
+                  }
+                }}
+                onIrEdt={() => setTab("edt")}
+              />
               )}
             </div>
           )}

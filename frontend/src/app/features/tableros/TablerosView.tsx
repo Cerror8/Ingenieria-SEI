@@ -600,7 +600,7 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
                     {columna.titulo}
                     {enCurso && <span className="ml-2 text-[11px] font-medium text-blue-100">lo que el equipo está haciendo ahora</span>}
                   </h2>
-                  <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-slate-500">
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${enCurso ? "bg-blue-500/60 text-white" : "bg-white text-slate-500"}`}>
                     {tareasColumna.length + proyectosColumna.length}
                   </span>
                 </div>
@@ -964,7 +964,7 @@ export function TablerosView({ onNavigate }: { onNavigate: (v: string) => void }
                   required
                   value={nueva.titulo}
                   onChange={(e) => setNueva((prev) => ({ ...prev, titulo: e.target.value }))}
-                  placeholder="Ej. Validar rúbrica de la asignatura"
+                  placeholder="Ej. Revisar cantidades de obra del ítem 2.1"
                   className={campoCls}
                 />
               </div>

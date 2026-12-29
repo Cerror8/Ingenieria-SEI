@@ -75,11 +75,11 @@ export function Sidebar({
         >
           <div className={`flex items-center gap-3 ${collapsed ? "lg:justify-center" : ""}`}>
             <div className="flex h-10 w-14 flex-shrink-0 items-center justify-center overflow-hidden rounded-sm border border-white/15 bg-white px-1">
-              <img src={emblemaSei} alt="SE Ingeniería S.A.S." className="h-8 w-auto max-w-full object-contain" />
+              <img src={emblemaSei} alt="SE Ingeniería SAS" className="h-8 w-auto max-w-full object-contain" />
             </div>
             <div className={collapsed ? "lg:hidden" : ""}>
-              <p className="font-mono text-[10px] font-medium leading-tight tracking-[0.18em] text-white/60">INGENIERÍA</p>
-              <p className="font-mono text-sm font-medium leading-tight tracking-[0.18em] text-[#F39200]">SEI</p>
+              <p className="font-mono text-[10px] font-medium leading-tight tracking-[0.18em] text-white/60">SE INGENIERÍA</p>
+              <p className="font-mono text-sm font-medium leading-tight tracking-[0.18em] text-[#F39200]">SAS</p>
             </div>
           </div>
 

@@ -1,5 +1,5 @@
 -- =====================================================================
--- RAP-16 · Esquema de autenticación
+-- Ingeniería SEI · Esquema de autenticación
 -- PostgreSQL 14+ · esquema "app"
 -- =====================================================================
 CREATE SCHEMA IF NOT EXISTS app;
@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
 CREATE UNIQUE INDEX IF NOT EXISTS ux_usuarios_email ON usuarios (lower(email));
 CREATE INDEX IF NOT EXISTS ix_usuarios_rol ON usuarios (rol);
 
--- Los roles docente y estudiante se retiraron (2026-11-09): solo admin y usuario.
+-- Roles heredados se migran a usuario (2026-11-09).
 UPDATE usuarios SET rol = 'usuario' WHERE rol IN ('docente', 'estudiante');
 ALTER TABLE usuarios DROP CONSTRAINT IF EXISTS usuarios_rol_check;
 ALTER TABLE usuarios ADD CONSTRAINT usuarios_rol_check

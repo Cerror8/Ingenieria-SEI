@@ -108,7 +108,7 @@ export function AppShell() {
 
   useEffect(() => {
     const etiqueta = view === "project-detail" && selectedProjectId ? selectedProjectId : ETIQUETAS_VISTA[view];
-    document.title = etiqueta ? `${etiqueta} · Ingeniería SEI` : "Ingeniería SEI";
+    document.title = etiqueta ? `${etiqueta} · SE Ingeniería SAS` : "SE Ingeniería SAS";
   }, [view, selectedProjectId]);
 
   const showToast = (msg: string) => setToast(msg);

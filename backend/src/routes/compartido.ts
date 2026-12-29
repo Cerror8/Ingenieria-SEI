@@ -137,6 +137,7 @@ compartido.post(
           archivo,
           directo: Boolean(req.is("application/json")),
           archivoDirecto: (req.body as { archivo?: unknown }).archivo,
+          fechaDocumento: (req.body as { fechaDocumento?: string }).fechaDocumento ?? null,
         },
         solicitud(req),
       );

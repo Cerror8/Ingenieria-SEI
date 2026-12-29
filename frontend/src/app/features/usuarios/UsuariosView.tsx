@@ -278,7 +278,7 @@ export function UsuariosView({ onShowToast }: { onShowToast: (msg: string) => vo
         eyebrow="Administración"
         icon={Users}
         title="Usuarios y permisos"
-        subtitle="Gestiona las cuentas, su rol y el acceso a Ingeniería SEI."
+        subtitle="Gestiona las cuentas, su rol y el acceso a SE Ingeniería SAS."
         actions={
           <button
             type="button"
@@ -619,7 +619,7 @@ export function UsuariosView({ onShowToast }: { onShowToast: (msg: string) => vo
                   maxLength={160}
                   value={nuevo.email}
                   onChange={(e) => setNuevo((prev) => ({ ...prev, email: e.target.value }))}
-                  placeholder="persona@unicesmag.edu.co"
+                  placeholder="persona@empresa.com"
                   className={campoCls}
                 />
               </div>

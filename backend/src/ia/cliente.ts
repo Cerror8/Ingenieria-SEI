@@ -45,10 +45,29 @@ const BASE_CLAUDE = "https://api.anthropic.com/v1";
 
 export type ProveedorIA = "Claude" | "NVIDIA";
 
-export function configuracionIA(): { proveedor: ProveedorIA; clave: string | null; modelo: string; base: string } {
+type ConfigIA = { proveedor: ProveedorIA; clave: string | null; modelo: string; base: string };
+
+/**
+ * Si Claude responde que la cuenta no tiene saldo, se usa NVIDIA durante un rato sin volver a
+ * intentar con Claude en cada pregunta. Cuando se compren créditos, Claude vuelve solo.
+ */
+const PAUSA_CLAUDE_MS = 30 * 60 * 1000;
+let claudeEnPausaHasta = 0;
+
+function configNvidia(): ConfigIA {
+  return {
+    proveedor: "NVIDIA",
+    clave: process.env.NVIDIA_API_KEY?.trim() || claveDesdeArchivoLocal(),
+    modelo: process.env.NVIDIA_MODEL?.trim() || MODELO_PREDETERMINADO,
+    base: (process.env.NVIDIA_BASE_URL?.trim() || BASE_PREDETERMINADA).replace(/\/$/, ""),
+  };
+}
+
+export function configuracionIA(): ConfigIA {
   const claveClaude = process.env.ANTHROPIC_API_KEY?.trim();
   const forzarNvidia = process.env.IA_PROVEEDOR?.trim().toLowerCase() === "nvidia";
-  if (claveClaude && !forzarNvidia) {
+  const claudeEnPausa = Date.now() < claudeEnPausaHasta && Boolean(configNvidia().clave);
+  if (claveClaude && !forzarNvidia && !claudeEnPausa) {
     return {
       proveedor: "Claude",
       clave: claveClaude,
@@ -56,13 +75,7 @@ export function configuracionIA(): { proveedor: ProveedorIA; clave: string | nul
       base: (process.env.ANTHROPIC_BASE_URL?.trim() || BASE_CLAUDE).replace(/\/$/, ""),
     };
   }
-  const clave = process.env.NVIDIA_API_KEY?.trim() || claveDesdeArchivoLocal();
-  return {
-    proveedor: "NVIDIA",
-    clave,
-    modelo: process.env.NVIDIA_MODEL?.trim() || MODELO_PREDETERMINADO,
-    base: (process.env.NVIDIA_BASE_URL?.trim() || BASE_PREDETERMINADA).replace(/\/$/, ""),
-  };
+  return configNvidia();
 }
 
 export function iaConfigurada(): boolean {
@@ -99,7 +112,18 @@ export async function completarIA(
     );
   }
   if (config.proveedor === "Claude") {
-    return completarClaude(mensajes, opciones, { clave: config.clave, modelo: config.modelo, base: config.base });
+    try {
+      return await completarClaude(mensajes, opciones, { clave: config.clave, modelo: config.modelo, base: config.base });
+    } catch (error) {
+      // Sin saldo en Claude: se responde con NVIDIA (si tiene clave) y se deja la conexión de Claude lista.
+      const respaldo = configNvidia();
+      if (error instanceof HttpError && error.status === 402 && respaldo.clave) {
+        claudeEnPausaHasta = Date.now() + PAUSA_CLAUDE_MS;
+        console.warn("[IA] Claude sin saldo; se usa NVIDIA por 30 minutos.");
+        return completarNvidia(mensajes, opciones, { clave: respaldo.clave, modelo: respaldo.modelo, base: respaldo.base });
+      }
+      throw error;
+    }
   }
   return completarNvidia(mensajes, opciones, { clave: config.clave, modelo: config.modelo, base: config.base });
 }
@@ -155,6 +179,13 @@ async function completarClaude(
     console.error(`[IA] Claude respondió ${respuesta.status}: ${datos.error?.message ?? "sin detalle"}`);
     if (respuesta.status === 401 || respuesta.status === 403) {
       throw new HttpError(502, "Anthropic rechazó la clave de API. Revisa ANTHROPIC_API_KEY.");
+    }
+    // Cuenta sin saldo: la llave sirve, pero hay que comprar créditos en la consola de Claude.
+    if (/credit balance|billing|purchase credits/i.test(datos.error?.message ?? "")) {
+      throw new HttpError(
+        402,
+        "La cuenta de Claude no tiene saldo y no hay respaldo de NVIDIA. Agrega NVIDIA_API_KEY en Vercel (gratis en build.nvidia.com) o compra créditos en platform.claude.com → Billing.",
+      );
     }
     if (respuesta.status === 404 || respuesta.status === 400) {
       throw new HttpError(502, `Claude no aceptó la solicitud (${datos.error?.message ?? "revisa CLAUDE_MODEL"}).`);

@@ -4,7 +4,7 @@ import { HttpError } from "../http.js";
 import type { UsuarioSesion } from "./session.js";
 
 /**
- * Roles de Ingeniería SEI.
+ * Roles de SE Ingeniería SAS.
  * - admin: todo, incluida la gestión de usuarios, cajas menores y SECOP.
  * - licitador: los mismos permisos de administrador, más el de licitar; recibe los avisos de SECOP.
  * - contador: ve todos los proyectos y maneja toda la contabilidad: presupuesto contractual, desembolsos,

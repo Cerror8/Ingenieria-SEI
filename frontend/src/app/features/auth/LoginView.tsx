@@ -139,15 +139,15 @@ export function LoginView() {
           <div className="inline-flex rounded-sm border border-white/15 bg-[#FFFFFF] px-5 py-4 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.65)]">
             <img
               src={logoApilado}
-              alt="SE Ingeniería S.A.S."
+              alt="SE Ingeniería SAS"
               className="h-32 w-auto"
             />
           </div>
 
           <p className="sei-label mt-9 text-[#FDBA74]">Ingeniería civil · Pasto, Nariño</p>
           <h1 className="mt-2 text-4xl font-bold leading-[1.05] tracking-[-0.02em] text-white">
-            Ingeniería
-            <span className="ml-2 text-[#F39200]">SEI</span>
+            SE Ingeniería
+            <span className="ml-2 text-[#F39200]">SAS</span>
           </h1>
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-white/55">
             Planificación, contratación, supervisión y control de proyectos de ingeniería civil.
@@ -165,7 +165,7 @@ export function LoginView() {
             ))}
           </div>
           <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/30">
-            Sebastián Escandón · Ingeniero civil
+            SE Ingeniería SAS · Pasto, Nariño
           </p>
         </div>
       </aside>
@@ -176,11 +176,11 @@ export function LoginView() {
           <div className="mb-8 flex items-center justify-between lg:hidden">
             <img
               src={logoSei}
-              alt="SE Ingeniería S.A.S."
+              alt="SE Ingeniería SAS"
               className="h-12 w-auto"
             />
             <div className="flex items-center gap-2">
-              <span className="sei-label bg-[#F39200]/15 px-3 py-1 text-[#9A3412]">SEI</span>
+              <span className="sei-label bg-[#F39200]/15 px-3 py-1 text-[#9A3412]">SAS</span>
               <BotonTema tema={tema} onAlternar={alternar} />
             </div>
           </div>
@@ -316,7 +316,11 @@ export function LoginView() {
 
                 <div className="flex items-center justify-between text-[11px]">
                   <a
-                    href="mailto:soporte@unicesmag.edu.co"
+                    href="#"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      window.alert("Pide a un administrador de la plataforma que restablezca tu contraseña desde Usuarios.");
+                    }}
                     className="font-semibold text-[#B45309] hover:text-[#92400E] hover:underline"
                   >
                     ¿Olvidaste tu contraseña?
@@ -370,7 +374,7 @@ export function LoginView() {
               </p>
 
               <p className="mt-3 text-center text-[11px] leading-relaxed text-[#B3B2B2]">
-                ¿Necesitas ayuda? Contacta a la oficina de software.
+                ¿Necesitas ayuda? Contacta al administrador de la plataforma.
               </p>
             </>
           )}

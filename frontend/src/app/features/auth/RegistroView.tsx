@@ -62,9 +62,9 @@ export function RegistroView() {
           </div>
           <p className="sei-label mt-8 text-[#FDBA74]">Solicitud de acceso</p>
           <h1 className="mt-2 text-4xl font-bold leading-[1.05] tracking-[-0.02em]">
-            Ingeniería
+            SE Ingeniería
             <br />
-            <span className="text-[#F39200]">SEI</span>
+            <span className="text-[#F39200]">SAS</span>
           </h1>
           <p className="mt-5 max-w-xs text-sm leading-relaxed text-white/55">
             Solicita tu acceso al sistema de planificación, contratación, supervisión y control.
@@ -75,7 +75,7 @@ export function RegistroView() {
           <div className="sei-rule w-40" />
           <p className="sei-label text-white/80">Ingeniería civil</p>
           <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/30">
-            Sebastián Escandón · Pasto, Nariño
+            SE Ingeniería SAS · Pasto, Nariño
           </p>
         </div>
       </aside>
@@ -114,7 +114,7 @@ export function RegistroView() {
                   SEI
                 </div>
                 <div>
-                  <p className="text-sm font-bold leading-tight text-slate-800">Ingeniería SEI</p>
+                  <p className="text-sm font-bold leading-tight text-slate-800">SE Ingeniería SAS</p>
                   <p className="sei-label mt-0.5 text-slate-500">Solicitud de acceso</p>
                 </div>
                 <div className="ml-auto">

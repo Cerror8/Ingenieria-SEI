@@ -47,6 +47,7 @@ const recibirArchivo: RequestHandler = (req, res, next) => {
 
 const archivoSchema = z.object({
   carpetaId: z.string().uuid("Carpeta inválida"),
+  fechaDocumento: z.string({ required_error: "Indica la fecha del documento" }).regex(/^\d{4}-\d{2}-\d{2}$/, "Indica la fecha del documento"),
 });
 
 const servicio = (locals: { usuario?: unknown }) => {
@@ -91,6 +92,7 @@ personal.post(
         archivo,
         directo,
         archivoDirecto: (req.body as { archivo?: unknown }).archivo,
+        fechaDocumento: datos.fechaDocumento,
       });
       res.status(201).json(resultado);
     } catch (e) {

@@ -24,6 +24,8 @@ export type OpcionesSubidaExterna = {
   archivo?: ArchivoSubido;
   directo: boolean;
   archivoDirecto: unknown;
+  /** Fecha del documento que indica quien sube por el enlace (obligatoria). */
+  fechaDocumento?: string | null;
 };
 
 export type EnlaceCompartido = {
@@ -210,7 +212,10 @@ export class CompartidosServicio {
       }
     }
 
-    const fecha = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(opciones.fechaDocumento ?? "")) {
+      throw new HttpError(400, "Indica la fecha del documento.");
+    }
+    const fecha = opciones.fechaDocumento!;
     const servicio = new DocumentosServicio(`Enlace externo: ${etiqueta}`);
     const opcionesCreacion: OpcionesCreacion = {
       archivo: opciones.archivo,

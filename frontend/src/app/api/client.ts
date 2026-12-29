@@ -999,6 +999,35 @@ export type CarpetaPersonalApi = {
   archivos: number;
 };
 
+export type EstadoGoogleApi = {
+  configurada: boolean;
+  conectado: boolean;
+  email: string | null;
+  calendario: boolean;
+  gmail: boolean;
+  actualizadoEn: string | null;
+};
+
+export type EventoGoogleApi = {
+  id: string;
+  titulo: string;
+  descripcion: string;
+  lugar: string;
+  inicio: string;
+  fin: string;
+  todoElDia: boolean;
+  enlace: string | null;
+};
+
+export type CorreoGoogleApi = {
+  id: string;
+  de: string;
+  asunto: string;
+  fecha: string;
+  resumen: string;
+  enlace: string;
+};
+
 export type ArchivoPersonalApi = {
   id: string;
   carpetaId: string;
@@ -1007,6 +1036,7 @@ export type ArchivoPersonalApi = {
   archivoMime: string | null;
   archivoTamano: number | null;
   creadoEn: string;
+  fechaDocumento?: string | null;
 };
 
 export type ArbolPersonalApi = {
@@ -1667,16 +1697,17 @@ export const api = {
     request<CompartidoPublicoApi>(`/compartido/${encodeURIComponent(token)}`),
   compartidoArchivoUrl: (token: string, documentoId: string) =>
     `${API_URL}/compartido/${encodeURIComponent(token)}/documentos/${encodeURIComponent(documentoId)}/archivo`,
-  subirArchivoCompartido: async (token: string, archivo: File, subidaRuta: string) => {
+  subirArchivoCompartido: async (token: string, archivo: File, subidaRuta: string, fechaDocumento: string) => {
     const meta = await subirEnBlobCompartido(archivo, token, subidaRuta);
     if (meta) {
       return request<{ documento: DocumentoCompartidoApi }>(
         `/compartido/${encodeURIComponent(token)}/archivos`,
-        { method: "POST", body: { archivo: meta } },
+        { method: "POST", body: { archivo: meta, fechaDocumento } },
       );
     }
 
     const formulario = new FormData();
+    formulario.append("fechaDocumento", fechaDocumento);
     formulario.append("archivo", archivo);
     return subirArchivo<{ documento: DocumentoCompartidoApi }>(
       `/compartido/${encodeURIComponent(token)}/archivos`,
@@ -1689,17 +1720,26 @@ export const api = {
     request<{ carpeta: CarpetaPersonalApi }>("/personal/carpetas", { method: "POST", body: datos }),
   eliminarCarpetaPersonal: (id: string) =>
     request<{ ok: boolean }>(`/personal/carpetas/${encodeURIComponent(id)}`, { method: "DELETE" }),
-  subirArchivoPersonal: async (usuarioId: string, carpetaId: string, archivo: File) => {
+  googleEstado: () => request<EstadoGoogleApi>("/google/estado"),
+  googleConectar: () => request<{ url: string }>("/google/conectar"),
+  googleDesconectar: () => request<{ ok: boolean }>("/google/desconectar", { method: "POST" }),
+  googleEventos: (desde: string, hasta: string) =>
+    request<{ eventos: EventoGoogleApi[] }>(`/google/calendario?desde=${encodeURIComponent(desde)}&hasta=${encodeURIComponent(hasta)}`),
+  googleCrearEvento: (datos: { titulo: string; descripcion?: string; lugar?: string; inicio: string; fin: string; todoElDia?: boolean }) =>
+    request<{ id: string; enlace: string | null }>("/google/calendario", { method: "POST", body: datos }),
+  googleCorreos: (q = "") => request<{ correos: CorreoGoogleApi[] }>(`/google/gmail${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  subirArchivoPersonal: async (usuarioId: string, carpetaId: string, archivo: File, fechaDocumento: string) => {
     const meta = await subirEnBlob(archivo, "personal", `personal/${usuarioId}`);
     if (meta) {
       return request<{ archivo: ArchivoPersonalApi }>("/personal/archivos", {
         method: "POST",
-        body: { carpetaId, archivo: meta },
+        body: { carpetaId, archivo: meta, fechaDocumento },
       });
     }
 
     const formulario = new FormData();
     formulario.append("carpetaId", carpetaId);
+    formulario.append("fechaDocumento", fechaDocumento);
     formulario.append("archivo", archivo);
     return subirArchivo<{ archivo: ArchivoPersonalApi }>("/personal/archivos", formulario);
   },

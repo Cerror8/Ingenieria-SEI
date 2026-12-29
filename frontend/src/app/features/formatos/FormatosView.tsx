@@ -131,7 +131,7 @@ export function FormatosView() {
   return (
     <div className="space-y-5">
       <SectionHero
-        eyebrow="Formatos institucionales"
+        eyebrow="Formatos de obra"
         icon={ClipboardList}
         title="Formatos"
         subtitle="Valores de referencia preestablecidos y formatos que se diligencian desde la plataforma."

@@ -21,6 +21,7 @@ import { SectionHero } from "../../components/SectionHero";
 import { SelectorTema } from "../../components/ControlTema";
 import type { Tema } from "../../lib/tema";
 import { CarpetasPersonales } from "./CarpetasPersonales";
+import { ConexionGoogle } from "./ConexionGoogle";
 import { ROL_ETIQUETA } from "../../lib/permisos";
 
 function iniciales(nombre: string) {
@@ -268,9 +269,10 @@ export function ProfileView({
         eyebrow="Mi espacio"
         icon={UserRound}
         title="Mi perfil"
-        subtitle="Personaliza cómo apareces en Ingeniería SEI y revisa los datos de tu cuenta."
+        subtitle="Personaliza cómo apareces en SE Ingeniería SAS y revisa los datos de tu cuenta."
       />
         <CarpetasPersonales />
+        {usuario?.rol !== "externo" && <ConexionGoogle onShowToast={onShowToast} />}
 
       <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
         <section className="rounded-lg border border-slate-200/80 bg-white p-6 text-center shadow-sm">
@@ -407,7 +409,7 @@ export function ProfileView({
                   />
                   <span className="text-[11px] leading-relaxed text-gray-500">
                     Recibir recordatorios de tareas por WhatsApp. El número se usa solo para avisos de
-                    Ingeniería SEI y puedes desactivarlo cuando quieras.
+                    SE Ingeniería SAS y puedes desactivarlo cuando quieras.
                   </span>
                 </label>
               </div>

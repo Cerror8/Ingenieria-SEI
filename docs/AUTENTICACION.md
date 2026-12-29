@@ -1,4 +1,4 @@
-# Autenticación · Ingeniería SEI
+# Autenticación · SE Ingeniería SAS
 
 ## Resumen
 
@@ -24,7 +24,7 @@ Archivo `backend/.env` (parte de `backend/.env.example`):
 | `CORS_ORIGIN` | Origen permitido con credenciales | `http://localhost:5174` |
 | `FRONTEND_URL` | Destino tras el callback de Google | `http://localhost:5174` |
 | `SESSION_TTL_DIAS` | Duración de la sesión en días | `7` |
-| `ADMIN_EMAIL` | Correo del administrador local | `admin@unicesmag.edu.co` |
+| `ADMIN_EMAIL` | Correo del administrador local | `admin@seingenieria.com` |
 | `ADMIN_PASSWORD` | Contraseña inicial del administrador | `Admin12345!` |
 | `UPLOAD_DIR` | Carpeta local de archivos subidos, relativa a `backend/` | `uploads` |
 | `ALLOWED_DOMAIN` | Dominio permitido en Google (vacío = cualquiera) | *(vacío)* |
@@ -62,7 +62,7 @@ Respuesta de usuario:
 {
   "usuario": {
     "id": "uuid",
-    "email": "persona@unicesmag.edu.co",
+    "email": "persona@seingenieria.com",
     "nombre": "Nombre real",
     "fotoUrl": "https://...",
     "proveedor": "google",
@@ -117,7 +117,7 @@ Las cuentas desactivadas (`activo = false`) y las pendientes (`pendiente_aprobac
 
 1. Entra a <https://console.cloud.google.com> y crea (o selecciona) un proyecto.
 2. Ve a **APIs y servicios → Pantalla de consentimiento OAuth**:
-   - Tipo de usuario: **Externo** (o **Interno** si la universidad usa Google Workspace).
+   - Tipo de usuario: **Externo** (o **Interno** si la empresa usa Google Workspace).
    - Completa nombre de la aplicación, correo de soporte y dominios autorizados.
    - Agrega el alcance `openid`, `email` y `profile`.
 3. Ve a **APIs y servicios → Credenciales → Crear credenciales → ID de cliente OAuth**:
@@ -131,7 +131,7 @@ En producción reemplaza las URLs por el dominio real y registra exactamente las
 
 ### Restricción de dominio
 
-`ALLOWED_DOMAIN=unicesmag.edu.co` rechaza cualquier cuenta que no termine en `@unicesmag.edu.co`. Si se deja vacío (configuración actual), se acepta cualquier cuenta de Google; se recomienda asignar un dominio antes de publicar en producción.
+`ALLOWED_DOMAIN=seingenieria.com` (ejemplo) rechaza cualquier cuenta que no termine en `@seingenieria.com`. Si se deja vacío (configuración actual), se acepta cualquier cuenta de Google; se recomienda asignar un dominio antes de publicar en producción.
 
 Si con `ALLOWED_DOMAIN` vacío una cuenta personal sigue sin poder entrar, revisa en Google Cloud el **tipo de usuario** de la pantalla de consentimiento: en **Interno** solo se admiten cuentas de la organización; debe ser **Externo**, y mientras la app esté en modo **Testing** hay que agregar el correo en **Test users**.
 

@@ -150,7 +150,7 @@ export function ProjectsListView({
       <SectionHero
         eyebrow="Área proyectos"
         icon={FolderKanban}
-        title="Proyectos de Ingeniería SEI"
+        title="Proyectos de SE Ingeniería SAS"
         subtitle="Planificación, contratación, supervisión y control en un solo lugar."
         actions={
           <>

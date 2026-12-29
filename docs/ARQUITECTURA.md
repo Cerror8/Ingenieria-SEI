@@ -1,4 +1,4 @@
-# Arquitectura · Ingeniería SEI
+# Arquitectura · SE Ingeniería SAS
 
 Este documento describe cómo está organizado el sistema y las convenciones que debe seguir cualquier cambio nuevo. Los contratos de la API (rutas, cuerpos, códigos y mensajes de error) son estables: la refactorización por capas no los modificó y el frontend depende de ellos.
 

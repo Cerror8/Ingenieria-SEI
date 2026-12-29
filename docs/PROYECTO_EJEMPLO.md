@@ -2,7 +2,7 @@
 
 - **Fecha:** 2026-11-11
 - **Versión del documento:** 1.0
-- **Módulo:** Proyectos de Ingeniería SEI
+- **Módulo:** Proyectos de SE Ingeniería SAS
 - **Público:** administradores que crean el ejemplo y usuarios que lo consultan
 
 Este documento explica cómo crear y recorrer el proyecto de ejemplo, qué muestra cada pestaña, qué se puede analizar hoy y qué falta implementar. La ficha del ejemplo queda con **todos los campos del proyecto diligenciados**; las pestañas que dependen de registros propios (EDT, Gantt, presupuesto, documentos e informes) arrancan vacías y se alimentan con el recorrido de la sección 4.
@@ -44,9 +44,9 @@ Todos los campos del proyecto quedan con valor. Las fechas se calculan respecto 
 | Nombre | Interventoría técnica, administrativa y financiera al contrato de obra 2026-045 | Lista y resumen |
 | Nombre corto | `EJEMPLO-INT-045` | Lista, resumen, ficha de edición |
 | N.º de contrato | `INT-2026-045` | Lista, resumen |
-| Entidad contratante | Universidad CESMAG | Resumen |
-| Entidad contratista | SEI Ingeniería S.A.S. | Resumen |
-| Organizadores | Oficina de Software | Resumen |
+| Entidad contratante | Alcaldía Municipal de Pasto | Resumen |
+| Entidad contratista | SE Ingeniería SAS | Resumen |
+| Organizadores | SE Ingeniería SAS | Resumen |
 | Línea / área | Interventoría de obra | Lista, resumen y filtros |
 | Dependencia / área responsable | Dirección de Interventoría | Resumen |
 | Responsable | Coordinación de Interventoría | Lista, resumen y filtros |

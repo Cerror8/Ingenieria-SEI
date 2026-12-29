@@ -11,7 +11,7 @@ function PantallaCarga() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[var(--t-fondo)]">
       <div className="flex h-16 w-24 items-center justify-center rounded-xl border border-[var(--t-borde)] bg-white shadow-sm">
-        <img src={emblemaSei} alt="Ingeniería SEI" className="h-10 w-auto" />
+        <img src={emblemaSei} alt="SE Ingeniería SAS" className="h-10 w-auto" />
       </div>
       <div className="h-1 w-32 overflow-hidden rounded-full bg-slate-200">
         <div className="h-full w-1/2 animate-pulse rounded-full bg-[#F39200]" />

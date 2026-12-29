@@ -11,7 +11,7 @@ asegurarEsquema()
   .then(() => asegurarAdmin())
   .then(() => {
     const servidor = app.listen(port, () => {
-      console.log(`API RAP-16 escuchando en http://localhost:${port}/api`);
+      console.log(`API SE Ingeniería SAS escuchando en http://localhost:${port}/api`);
     });
     servidor.on("error", (error: NodeJS.ErrnoException) => {
       if (error.code === "EADDRINUSE") {

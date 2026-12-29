@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Ingeniería SEI · Esquema de dominio
 -- Proyectos, indicadores, documentos, informes, actividades, auditoría
--- y tableros de trabajo estilo Monday. Incluye entidades RAP.
+-- y tableros de trabajo estilo Monday.
 -- =====================================================================
 CREATE SCHEMA IF NOT EXISTS app;
 SET search_path = app, public;
@@ -520,69 +520,6 @@ DROP TRIGGER IF EXISTS eventos_calendario_touch ON eventos_calendario;
 CREATE TRIGGER eventos_calendario_touch
 BEFORE UPDATE ON eventos_calendario
 FOR EACH ROW EXECUTE FUNCTION app.touch_actualizado_en();
-
--- ---------------------------------------------------------------------
--- Dominio RAP: programas, asignaturas, resultados, evaluaciones y evidencias
--- ---------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS programas (
-  id             TEXT PRIMARY KEY,
-  codigo         TEXT NOT NULL UNIQUE,
-  nombre         TEXT NOT NULL,
-  nivel          TEXT NOT NULL CHECK (nivel IN ('Técnico', 'Tecnológico', 'Pregrado', 'Especialización', 'Maestría')),
-  facultad       TEXT NOT NULL,
-  creado_en      TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TABLE IF NOT EXISTS asignaturas (
-  id             TEXT PRIMARY KEY,
-  programa_id    TEXT NOT NULL REFERENCES programas(id) ON DELETE CASCADE,
-  codigo         TEXT NOT NULL,
-  nombre         TEXT NOT NULL,
-  semestre       INTEGER NOT NULL CHECK (semestre BETWEEN 1 AND 12),
-  creditos       INTEGER NOT NULL CHECK (creditos > 0),
-  creado_en      TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (programa_id, codigo)
-);
-
-CREATE INDEX IF NOT EXISTS ix_asignaturas_programa ON asignaturas (programa_id);
-
-CREATE TABLE IF NOT EXISTS resultados_aprendizaje (
-  id             TEXT PRIMARY KEY,
-  asignatura_id  TEXT NOT NULL REFERENCES asignaturas(id) ON DELETE CASCADE,
-  codigo         TEXT NOT NULL,
-  descripcion    TEXT NOT NULL,
-  nivel          TEXT NOT NULL CHECK (nivel IN ('Básico', 'Intermedio', 'Avanzado')),
-  estado         TEXT NOT NULL DEFAULT 'Activo' CHECK (estado IN ('Activo', 'En revisión', 'Archivado')),
-  creado_en      TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (asignatura_id, codigo)
-);
-
-CREATE INDEX IF NOT EXISTS ix_resultados_asignatura ON resultados_aprendizaje (asignatura_id);
-
-CREATE TABLE IF NOT EXISTS evaluaciones (
-  id             TEXT PRIMARY KEY,
-  resultado_id   TEXT NOT NULL REFERENCES resultados_aprendizaje(id) ON DELETE CASCADE,
-  nombre         TEXT NOT NULL,
-  tipo           TEXT NOT NULL CHECK (tipo IN ('Diagnóstica', 'Formativa', 'Sumativa')),
-  peso           NUMERIC(5,2) NOT NULL DEFAULT 0 CHECK (peso BETWEEN 0 AND 100),
-  fecha          DATE,
-  creado_en      TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX IF NOT EXISTS ix_evaluaciones_resultado ON evaluaciones (resultado_id);
-
-CREATE TABLE IF NOT EXISTS evidencias (
-  id             TEXT PRIMARY KEY,
-  evaluacion_id  TEXT NOT NULL REFERENCES evaluaciones(id) ON DELETE CASCADE,
-  nombre         TEXT NOT NULL,
-  tipo           TEXT NOT NULL CHECK (tipo IN ('Rúbrica', 'Acta', 'Producto', 'Informe', 'Otro')),
-  url            TEXT,
-  cargada_por    TEXT NOT NULL,
-  fecha          DATE NOT NULL DEFAULT CURRENT_DATE,
-  creado_en      TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX IF NOT EXISTS ix_evidencias_evaluacion ON evidencias (evaluacion_id);
 
 -- ---------------------------------------------------------------------
 -- Valores de referencia (carpeta de valores preestablecidos)

@@ -28,7 +28,7 @@ const ANALISIS_AUTOMATICOS = Number(process.env.OPORTUNIDADES_IA_POR_CORRIDA ?? 
 /** La función de Vercel se corta a los 60 s: los análisis automáticos paran pasados 30 s. */
 const PRESUPUESTO_IA_MS = 30_000;
 
-const INSTRUCCIONES_ANALISIS = `Eres Claude, analista de licitaciones de Ingeniería SEI, una firma de ingeniería civil de Pasto (Nariño, Colombia)
+const INSTRUCCIONES_ANALISIS = `Eres Claude, analista de licitaciones de SE Ingeniería SAS, una firma de ingeniería civil de Pasto (Nariño, Colombia)
 que ejecuta contratos de obra, consultoría, interventoría de obra e interventoría de consultoría.
 Evalúa si a la firma le conviene presentarse al proceso de SECOP II que se te entrega.
 Considera: afinidad con ingeniería civil, cercanía a Pasto/Nariño (logística y costos), tamaño del presupuesto,

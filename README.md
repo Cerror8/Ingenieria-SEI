@@ -1,4 +1,4 @@
-# Ingeniería SEI · 
+# SE Ingeniería SAS · 
 
 Página web para Ingeniería Civil. El acceso se realiza con correo y contraseña o con una cuenta de Google, con verificación en dos pasos (TOTP) opcional por cuenta; una vez dentro se trabaja sobre los módulos de dashboard, mi tablero, tableros, calendario, proyectos, seguimiento, antecedentes, informes, documentos y usuarios.
 
@@ -59,7 +59,7 @@ La organización interna del backend (capas `modelos`/`repositorio`/`servicio`, 
 │   ├── docker-compose.yml  PostgreSQL 16 y Adminer
 │   └── init/
 │       ├── 01_schema.sql   Usuarios y sesiones
-│       ├── 02_dominio.sql  Proyectos, tableros, calendario, RAP y auditoría
+│       ├── 02_dominio.sql  Proyectos, tableros, calendario y auditoría
 │       └── 03_seed.sql     Sin datos de ejemplo (base vacía)
 ├── scripts/                Respaldo de la base de datos
 ├── vercel.json             Instalación, build y ruteo del despliegue
@@ -135,7 +135,7 @@ El backend crea automáticamente el administrador local al arrancar si no existe
 Credenciales de desarrollo:
 
 ```
-Correo:     admin@unicesmag.edu.co
+Correo:     admin@seingenieria.com
 Contraseña: Admin12345!
 ```
 
@@ -362,7 +362,7 @@ Detalle completo en [docs/AUTENTICACION.md](docs/AUTENTICACION.md) y [docs/BASE_
 
 ## Estado
 
-- Login RAP-16 probado de extremo a extremo: acceso local, sesión, rutas protegidas y cierre de sesión.
+- Login probado de extremo a extremo: acceso local, sesión, rutas protegidas y cierre de sesión.
 - Dominio modelado en PostgreSQL, **sin datos de ejemplo**: se llenará con los documentos nuevos.
 - Dashboard, mi tablero, tableros, proyectos, seguimiento, antecedentes, informes, documentos, calendario, usuarios y perfil conectados a la API, con estados vacíos.
 - Administración de usuarios probada de extremo a extremo: alta local, cambio de rol, activación/desactivación, protección del último administrador y respuesta `403` para no administradores.

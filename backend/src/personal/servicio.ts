@@ -24,6 +24,7 @@ export type OpcionesSubidaPersonal = {
   archivo?: ArchivoSubido;
   directo: boolean;
   archivoDirecto: unknown;
+  fechaDocumento: string;
 };
 
 export type ArbolPersonal = {
@@ -139,6 +140,7 @@ export class PersonalServicio {
         archivoRuta: clave,
         archivoMime: meta?.mime ?? archivo?.mimetype ?? null,
         archivoTamano: info?.tamano ?? archivo?.size ?? 0,
+        fechaDocumento: opciones.fechaDocumento,
       });
       confirmado = true;
 

@@ -93,7 +93,7 @@ export async function enviarCorreo({ para, asunto, html, texto, responderA }: Co
 
   try {
     await obtenerTransporte(config).sendMail({
-      from: `"Ingeniería SEI" <${config.remitente}>`,
+      from: `"SE Ingeniería SAS" <${config.remitente}>`,
       to: destinatarios.join(", "),
       replyTo: responderA,
       subject: asunto,
@@ -157,7 +157,7 @@ export function plantilla({ titulo, intro, detalles = [], cta, nota }: Plantilla
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#FFFFFF;border:1px solid ${BORDE};border-radius:16px;overflow:hidden">
             <tr>
               <td style="background:${NARANJA};padding:20px 28px">
-                <div style="font-size:18px;font-weight:800;color:#FFFFFF;letter-spacing:.4px">Ingeniería SEI</div>
+                <div style="font-size:18px;font-weight:800;color:#FFFFFF;letter-spacing:.4px">SE Ingeniería SAS</div>
                 <div style="font-size:12px;color:${NARANJA_CLARO};margin-top:2px">Gestión de proyectos e indicadores</div>
               </td>
             </tr>
@@ -173,7 +173,7 @@ export function plantilla({ titulo, intro, detalles = [], cta, nota }: Plantilla
             <tr>
               <td style="padding:16px 28px;border-top:1px solid ${BORDE};background:#F8FAFC">
                 <p style="margin:0;font-size:11px;line-height:1.5;color:#64748B">
-                  Este correo se generó automáticamente por Ingeniería SEI. No respondas a este mensaje.
+                  Este correo se generó automáticamente por SE Ingeniería SAS. No respondas a este mensaje.
                 </p>
               </td>
             </tr>
@@ -316,10 +316,10 @@ export function avisarSolicitudAcceso(datos: {
     await enviarCorreo({
       para,
       asunto: `Nueva solicitud de acceso · ${datos.nombre}`,
-      texto: `${datos.nombre} (${datos.email}) solicitó acceso a Ingeniería SEI mediante ${datos.proveedor === "google" ? "Google" : "correo y contraseña"}. Revisa la solicitud en la aplicación.`,
+      texto: `${datos.nombre} (${datos.email}) solicitó acceso a SE Ingeniería SAS mediante ${datos.proveedor === "google" ? "Google" : "correo y contraseña"}. Revisa la solicitud en la aplicación.`,
       html: plantilla({
         titulo: "Nueva solicitud de acceso",
-        intro: `${datos.nombre} solicitó acceso a Ingeniería SEI. La cuenta quedará activa cuando un administrador la apruebe.`,
+        intro: `${datos.nombre} solicitó acceso a SE Ingeniería SAS. La cuenta quedará activa cuando un administrador la apruebe.`,
         detalles: [
           { etiqueta: "Nombre", valor: datos.nombre },
           { etiqueta: "Correo", valor: datos.email },
@@ -344,11 +344,11 @@ export function avisarCuentaAprobada(datos: {
 
     await enviarCorreo({
       para: datos.email,
-      asunto: "Tu cuenta fue aprobada · Ingeniería SEI",
-      texto: `Hola ${datos.nombre}, tu solicitud de acceso fue aprobada. Ya puedes ingresar a Ingeniería SEI con rol ${datos.rol}.`,
+      asunto: "Tu cuenta fue aprobada · SE Ingeniería SAS",
+      texto: `Hola ${datos.nombre}, tu solicitud de acceso fue aprobada. Ya puedes ingresar a SE Ingeniería SAS con rol ${datos.rol}.`,
       html: plantilla({
         titulo: "Tu cuenta fue aprobada",
-        intro: `Hola ${datos.nombre}, tu solicitud de acceso fue aprobada. Ya puedes ingresar a Ingeniería SEI.`,
+        intro: `Hola ${datos.nombre}, tu solicitud de acceso fue aprobada. Ya puedes ingresar a SE Ingeniería SAS.`,
         detalles: [
           { etiqueta: "Correo", valor: datos.email },
           { etiqueta: "Rol", valor: datos.rol },
@@ -456,7 +456,7 @@ export function avisarFlujo(datos: {
         titulo: contenido.titulo,
         intro: contenido.intro,
         detalles,
-        cta: { texto: "Abrir Ingeniería SEI", url: enlaceApp() },
+        cta: { texto: "Abrir SE Ingeniería SAS", url: enlaceApp() },
       }),
     });
   })().catch((e) => console.error("[correo] Aviso de flujo:", mensajeError(e)));
@@ -533,7 +533,7 @@ export function avisarRecordatorios(
           pendientes === 1
             ? `Recordatorio: ${grupo.tareas[0].titulo}`
             : `Recordatorio: ${pendientes} tareas por vencer`,
-        texto: `Hola ${grupo.nombre}, estas son tus tareas próximas a vencer:\n\n${tabla}\n\nAbre Ingeniería SEI para revisarlas.`,
+        texto: `Hola ${grupo.nombre}, estas son tus tareas próximas a vencer:\n\n${tabla}\n\nAbre SE Ingeniería SAS para revisarlas.`,
         html: plantilla({
           titulo: pendientes === 1 ? "Tienes una tarea por vencer" : `Tienes ${pendientes} tareas por vencer`,
           intro: `Hola ${grupo.nombre}, estas son tus tareas con fecha límite en los próximos 7 días o ya vencidas.`,
@@ -607,7 +607,7 @@ export function avisarAsignacionEdt(datos: {
           { etiqueta: "Prioridad", valor: datos.prioridad },
           { etiqueta: "Fecha de cumplimiento", valor: formatearFecha(datos.fecha) },
         ],
-        cta: { texto: "Abrir Ingeniería SEI", url: enlaceApp() },
+        cta: { texto: "Abrir SE Ingeniería SAS", url: enlaceApp() },
       }),
     });
   })().catch((e) => console.error("[correo] Aviso de asignación EDT:", mensajeError(e)));
@@ -641,7 +641,7 @@ export function avisarCompletadaEdt(datos: {
           { etiqueta: "Estado", valor: "Completado" },
           { etiqueta: "Responsable", valor: datos.responsable ?? "Sin asignar" },
         ],
-        cta: { texto: "Abrir Ingeniería SEI", url: enlaceApp() },
+        cta: { texto: "Abrir SE Ingeniería SAS", url: enlaceApp() },
       }),
     });
   })().catch((e) => console.error("[correo] Aviso de cumplimiento EDT:", mensajeError(e)));
@@ -681,7 +681,7 @@ export function avisarRecordatoriosEdt(
           pendientes === 1
             ? `EDT por cumplir: ${grupo.actividades[0].actividad}`
             : `EDT: ${pendientes} actividades por cumplir o vencidas`,
-        texto: `Hola ${grupo.nombre}, estas son las actividades del EDT próximas a vencer o vencidas:\n\n${tabla}\n\nAbre Ingeniería SEI para revisarlas.`,
+        texto: `Hola ${grupo.nombre}, estas son las actividades del EDT próximas a vencer o vencidas:\n\n${tabla}\n\nAbre SE Ingeniería SAS para revisarlas.`,
         html: plantilla({
           titulo:
             pendientes === 1
@@ -692,7 +692,7 @@ export function avisarRecordatoriosEdt(
             etiqueta: describirVencimiento(actividad.diasRestantes),
             valor: `${actividad.actividad} — ${actividad.proyecto} · ${actividad.fase} · ${formatearFecha(actividad.fecha)} · ${actividad.estado} · Prioridad ${actividad.prioridad}`,
           })),
-          cta: { texto: "Abrir Ingeniería SEI", url: enlaceApp() },
+          cta: { texto: "Abrir SE Ingeniería SAS", url: enlaceApp() },
         }),
       });
 

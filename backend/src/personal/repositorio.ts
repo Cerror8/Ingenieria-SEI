@@ -20,6 +20,7 @@ export type ArchivoPersonal = {
   archivoRuta: string;
   archivoMime: string | null;
   archivoTamano: number | null;
+  fechaDocumento?: string | null;
   creadoEn: Date;
 };
 
@@ -53,7 +54,8 @@ export class PersonalRepositorio {
     const { rows } = await this.db.query<ArchivoPersonal>(
       `SELECT id, carpeta_id AS "carpetaId", nombre, archivo_nombre AS "archivoNombre",
               archivo_ruta AS "archivoRuta", archivo_mime AS "archivoMime",
-              archivo_tamano AS "archivoTamano", creado_en AS "creadoEn"
+              archivo_tamano AS "archivoTamano", creado_en AS "creadoEn",
+              to_char(fecha_documento, 'YYYY-MM-DD') AS "fechaDocumento"
          FROM personal_archivos
         WHERE usuario_id = $1
         ORDER BY creado_en DESC`,
@@ -112,14 +114,16 @@ export class PersonalRepositorio {
     archivoRuta: string;
     archivoMime: string | null;
     archivoTamano: number;
+    fechaDocumento: string;
   }): Promise<ArchivoPersonal> {
     const { rows } = await this.db.query<ArchivoPersonal>(
       `INSERT INTO personal_archivos
-         (usuario_id, carpeta_id, nombre, archivo_nombre, archivo_ruta, archivo_mime, archivo_tamano)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+         (usuario_id, carpeta_id, nombre, archivo_nombre, archivo_ruta, archivo_mime, archivo_tamano, fecha_documento)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date)
        RETURNING id, carpeta_id AS "carpetaId", nombre, archivo_nombre AS "archivoNombre",
                  archivo_ruta AS "archivoRuta", archivo_mime AS "archivoMime",
-                 archivo_tamano AS "archivoTamano", creado_en AS "creadoEn"`,
+                 archivo_tamano AS "archivoTamano", creado_en AS "creadoEn",
+                 to_char(fecha_documento, 'YYYY-MM-DD') AS "fechaDocumento"`,
       [
         fila.usuarioId,
         fila.carpetaId,
@@ -128,6 +132,7 @@ export class PersonalRepositorio {
         fila.archivoRuta,
         fila.archivoMime,
         fila.archivoTamano,
+        fila.fechaDocumento,
       ],
     );
     return rows[0];
@@ -137,7 +142,8 @@ export class PersonalRepositorio {
     const { rows } = await this.db.query<ArchivoPersonal>(
       `SELECT id, carpeta_id AS "carpetaId", nombre, archivo_nombre AS "archivoNombre",
               archivo_ruta AS "archivoRuta", archivo_mime AS "archivoMime",
-              archivo_tamano AS "archivoTamano", creado_en AS "creadoEn"
+              archivo_tamano AS "archivoTamano", creado_en AS "creadoEn",
+              to_char(fecha_documento, 'YYYY-MM-DD') AS "fechaDocumento"
          FROM personal_archivos
         WHERE id = $1 AND usuario_id = $2`,
       [id, usuarioId],

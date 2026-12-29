@@ -93,6 +93,10 @@ export function ActualizarDocumentoModal({
     setEnviando(true);
     setError(null);
 
+    if (archivo && !fechaDocumento) {
+      setError("Indica la fecha del documento del nuevo archivo.");
+      return;
+    }
     try {
       await api.actualizarDocumento(
         documento.id,
@@ -194,8 +198,8 @@ export function ActualizarDocumentoModal({
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="edit-fecha-documento" className="text-xs font-semibold text-slate-700">Fecha del documento</label>
-              <input id="edit-fecha-documento" type="date" value={fechaDocumento}
+              <label htmlFor="edit-fecha-documento" className="text-xs font-semibold text-slate-700">Fecha del documento{archivo && <span className="text-red-500"> *</span>}</label>
+              <input id="edit-fecha-documento" type="date" value={fechaDocumento} required={Boolean(archivo)}
                 disabled={enviando || cargaDocumento !== "listo"}
                 onChange={(e) => setFechaDocumento(e.target.value)}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />

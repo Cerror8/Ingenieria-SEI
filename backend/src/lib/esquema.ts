@@ -33,7 +33,7 @@ const CANDADO_ESQUEMA = 72_014_030;
  * Versión del esquema. Si la base ya está en esta versión, el arranque en frío no corre
  * ningún ALTER TABLE (solo una consulta). Súbela cada vez que agregues un cambio de esquema.
  */
-export const ESQUEMA_VERSION = "2026-12-28.1";
+export const ESQUEMA_VERSION = "2026-12-29.1";
 
 async function versionAplicada(consulta: { query: typeof pool.query }): Promise<string | null> {
   try {
@@ -959,8 +959,37 @@ END $$;
           visto_en   TIMESTAMPTZ NOT NULL DEFAULT now()
         )
       `);
+      // Las tablas académicas heredadas (programas, asignaturas, resultados de aprendizaje,
+      // evaluaciones y evidencias de evaluación) no se usan: se quitan solo si están vacías.
+      await pool.query(`
+        DO $$
+        BEGIN
+          IF to_regclass('asignaturas') IS NOT NULL
+             AND EXISTS (SELECT 1 FROM information_schema.columns
+                          WHERE table_schema = current_schema() AND table_name = 'evidencias' AND column_name = 'evaluacion_id')
+             AND NOT EXISTS (SELECT 1 FROM evidencias)
+             AND NOT EXISTS (SELECT 1 FROM evaluaciones)
+             AND NOT EXISTS (SELECT 1 FROM resultados_aprendizaje)
+             AND NOT EXISTS (SELECT 1 FROM asignaturas)
+             AND NOT EXISTS (SELECT 1 FROM programas) THEN
+            DROP TABLE evidencias, evaluaciones, resultados_aprendizaje, asignaturas, programas;
+          END IF;
+        END $$;
+      `);
       // Fecha del documento de las evidencias de tareas (se pide al subir).
       await pool.query("ALTER TABLE adjuntos_tarea ADD COLUMN IF NOT EXISTS fecha_documento DATE");
+      await pool.query("ALTER TABLE personal_archivos ADD COLUMN IF NOT EXISTS fecha_documento DATE");
+      // Conexión personal con Google (Calendar y Gmail); el token va cifrado.
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS conexiones_google (
+          usuario_id     UUID PRIMARY KEY REFERENCES usuarios(id) ON DELETE CASCADE,
+          email          TEXT NOT NULL DEFAULT '',
+          token_cifrado  TEXT NOT NULL,
+          alcances       TEXT NOT NULL DEFAULT '',
+          creado_en      TIMESTAMPTZ NOT NULL DEFAULT now(),
+          actualizado_en TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
       // Datos de contacto y logo del proyecto.
       await pool.query("ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS correo_contacto TEXT NOT NULL DEFAULT ''");
       await pool.query("ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS celular_contacto TEXT NOT NULL DEFAULT ''");

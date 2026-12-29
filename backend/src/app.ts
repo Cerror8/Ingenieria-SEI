@@ -20,6 +20,7 @@ import { documentos } from "./routes/documentos.js";
 import { edt } from "./routes/edt.js";
 import { estructuras } from "./routes/estructuras.js";
 import { formatos } from "./routes/formatos.js";
+import { google } from "./routes/google.js";
 import { ia } from "./routes/ia.js";
 import { indicadores } from "./routes/indicadores.js";
 import { informes } from "./routes/informes.js";
@@ -62,7 +63,7 @@ const limitadorApi = rateLimit({
 app.use("/api", limitadorApi);
 
 /** Sube este marcador cuando cambien las rutas: /api/salud lo muestra para saber qué versión corre. */
-export const VERSION_API = "2026-12-28 contabilidad-general";
+export const VERSION_API = "2026-12-29 marca-fechas-google";
 
 const origenes = (process.env.CORS_ORIGIN ?? "http://localhost:5174")
   .split(",")
@@ -117,6 +118,7 @@ app.use("/api/licitaciones", requireAuth, soloInternos, licitaciones);
 // Contabilidad general de todos los proyectos (sección del contador).
 app.use("/api/contabilidad", requireAuth, soloInternos, requierePermiso("finanzas"), contabilidad);
 app.use("/api/ia", requireAuth, externoIA, ia);
+app.use("/api/google", requireAuth, soloInternos, google);
 
 // Rutas de la API que no existen en este servidor: respuesta JSON clara (en vez de la página HTML de Express),
 // casi siempre significa que el backend en ejecución es una versión anterior y hay que reiniciarlo o redesplegar.

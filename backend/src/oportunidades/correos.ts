@@ -100,7 +100,7 @@ export async function enviarResumenDiario(datos: ResumenDiarioUsuario): Promise<
       : "",
     datos.eventos.length ? `\nAGENDA\n${datos.eventos.map((e) => `• ${horaEvento(e)} — ${e.titulo}`).join("\n")}` : "",
     datos.tareas.length ? `\nTAREAS\n${datos.tareas.map((t) => `• ${t.titulo}`).join("\n")}` : "",
-    `\nAbre Ingeniería SEI: ${enlaceApp(RUTA_MODULO)}`,
+    `\nAbre SE Ingeniería SAS: ${enlaceApp(RUTA_MODULO)}`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -113,7 +113,7 @@ export async function enviarResumenDiario(datos: ResumenDiarioUsuario): Promise<
       titulo: "Tu resumen de la mañana",
       intro: `Buenos días ${datos.nombre}. Hoy tienes: ${partes.join(", ")}.`,
       detalles,
-      cta: { texto: "Abrir Ingeniería SEI", url: enlaceApp(RUTA_MODULO) },
+      cta: { texto: "Abrir SE Ingeniería SAS", url: enlaceApp(RUTA_MODULO) },
     }),
   });
 }
