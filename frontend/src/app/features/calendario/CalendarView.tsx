@@ -102,6 +102,7 @@ export function CalendarView() {
   const [guardando, setGuardando] = useState(false);
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [alcance, setAlcance] = useState<"mias" | "equipo">("mias");
 
   const dias = useMemo(() => diasDelMes(mes), [mes]);
   const desde = isoDia(dias[0]);
@@ -111,14 +112,14 @@ export function CalendarView() {
     setCargando(true);
     setError(null);
     try {
-      const respuesta = await api.calendario(desde, hasta);
+      const respuesta = await api.calendario(desde, hasta, alcance);
       setDatos(respuesta);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo cargar el calendario.");
     } finally {
       setCargando(false);
     }
-  }, [desde, hasta]);
+  }, [desde, hasta, alcance]);
 
   useEffect(() => {
     void cargar();
@@ -272,8 +273,22 @@ export function CalendarView() {
         eyebrow="Mi espacio"
         icon={CalendarDays}
         title="Calendario"
-        subtitle="Fechas límite de las tareas y tu agenda personal de reuniones."
+        subtitle={alcance === "mias" ? "Tus tareas asignadas, tu tablero personal y tu agenda de reuniones." : "Fechas límite de las tareas de todo el equipo y tu agenda personal."}
         actions={
+          <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Qué tareas ver" className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs font-semibold">
+            {([["mias", "Mis tareas"], ["equipo", "Todo el equipo"]] as const).map(([id, texto]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={alcance === id}
+                onClick={() => setAlcance(id)}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${alcance === id ? "bg-[#C2410C] text-white" : "text-slate-600 hover:bg-slate-50"}`}
+              >
+                {texto}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             onClick={() => abrirNuevo()}
@@ -282,6 +297,7 @@ export function CalendarView() {
             <Plus className="h-4 w-4" />
             Nuevo evento
           </button>
+          </div>
         }
         kpis={[
           { label: "Tareas con fecha", value: datos.tareas.filter((t) => Boolean(t.fechaLimite)).length, icon: Clock },
@@ -482,7 +498,7 @@ export function CalendarView() {
                           {tarea.prioridad}
                         </span>
                         <span>·</span>
-                        <span className="truncate">{tarea.tablero}</span>
+                        <span className="truncate">{tarea.tablero}{alcance === "equipo" && tarea.responsable ? ` · ${tarea.responsable}` : ""}</span>
                       </p>
                     </li>
                   ))}

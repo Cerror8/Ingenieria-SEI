@@ -4,6 +4,7 @@ import type { UsuarioSesion } from "../auth/session.js";
 import { withTx, type Db } from "../db.js";
 import { HttpError } from "../http.js";
 import { avisarAsignacion, avisarFlujo } from "../lib/correo.js";
+import { agendarTareaEnGoogle } from "../google/conexion.js";
 import {
   exigirAsignado,
   exigirGestor,
@@ -114,6 +115,14 @@ export class TablerosServicio {
         fechaLimite: tarea.fechaLimite,
       });
     }
+    if (asignado.id && true) {
+      void agendarTareaEnGoogle(asignado.id, {
+        titulo: tarea.titulo,
+        fechaLimite: tarea.fechaLimite,
+        proyecto: tarea.proyectoNombre,
+        tablero: tarea.tableroNombre,
+      });
+    }
 
     return { tarea };
   }
@@ -189,6 +198,14 @@ export class TablerosServicio {
         proyecto: tarea.proyectoNombre,
         prioridad: tarea.prioridad,
         fechaLimite: tarea.fechaLimite,
+      });
+    }
+    if (asignado.id && cambiaResponsable) {
+      void agendarTareaEnGoogle(asignado.id, {
+        titulo: tarea.titulo,
+        fechaLimite: tarea.fechaLimite,
+        proyecto: tarea.proyectoNombre,
+        tablero: tarea.tableroNombre,
       });
     }
 

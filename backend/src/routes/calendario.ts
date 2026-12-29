@@ -19,8 +19,8 @@ export const calendario = Router();
 calendario.get(
   "/",
   ah(async (req, res) => {
-    const { desde, hasta } = rangoCalendarioSchema.parse(req.query);
-    res.json(await servicio(res.locals).listar(desde, hasta));
+    const { desde, hasta, alcance } = rangoCalendarioSchema.parse(req.query);
+    res.json(await servicio(res.locals).listar(desde, hasta, alcance));
   }),
 );
 

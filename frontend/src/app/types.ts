@@ -294,6 +294,7 @@ export type TareaCalendario = {
   fechaLimite: string;
   tableroId: string;
   tablero: string;
+  responsable?: string | null;
 };
 
 export type CalendarioDatos = {

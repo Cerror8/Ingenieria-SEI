@@ -5,6 +5,8 @@ export const fechaCalendarioSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fe
 export const rangoCalendarioSchema = z.object({
   desde: fechaCalendarioSchema,
   hasta: fechaCalendarioSchema,
+  /** "mias" (por defecto): solo las tareas asignadas al usuario; "equipo": todas. */
+  alcance: z.enum(["mias", "equipo"]).default("mias"),
 });
 
 export const eventoBaseSchema = z.object({
@@ -45,6 +47,7 @@ export type TareaCalendario = {
   fechaLimite: string;
   tableroId: string;
   tablero: string;
+  responsable?: string | null;
 };
 
 export type EventoFila = {

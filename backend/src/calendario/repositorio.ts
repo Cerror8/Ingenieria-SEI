@@ -12,7 +12,7 @@ type Consulta = Db | typeof pool;
 export class CalendarioRepositorio {
   constructor(private readonly db: Consulta = pool) {}
 
-  async tareasTablero(desde: string, hasta: string): Promise<TareaCalendario[]> {
+  async tareasTablero(desde: string, hasta: string, responsableId: string | null = null): Promise<TareaCalendario[]> {
     const { rows } = await this.db.query<TareaCalendario>(
       `SELECT ta.id,
               ta.titulo,
@@ -21,12 +21,15 @@ export class CalendarioRepositorio {
               ta.columna,
               ta.fecha_limite AS "fechaLimite",
               tb.id AS "tableroId",
-              tb.nombre AS tablero
+              tb.nombre AS tablero,
+              u.nombre AS responsable
          FROM tareas_tablero ta
          JOIN tableros tb ON tb.id = ta.tablero_id
+         LEFT JOIN usuarios u ON u.id = ta.responsable_id
         WHERE ta.fecha_limite BETWEEN $1::date AND $2::date
+          AND ($3::uuid IS NULL OR ta.responsable_id = $3::uuid)
         ORDER BY ta.fecha_limite, ta.titulo`,
-      [desde, hasta],
+      [desde, hasta, responsableId],
     );
     return rows;
   }

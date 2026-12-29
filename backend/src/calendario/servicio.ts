@@ -11,11 +11,11 @@ export class CalendarioServicio {
     private readonly repo: CalendarioRepositorio = new CalendarioRepositorio(),
   ) {}
 
-  async listar(desde: string, hasta: string) {
+  async listar(desde: string, hasta: string, alcance: "mias" | "equipo" = "mias") {
     if (desde > hasta) throw new HttpError(400, "El rango de fechas es inválido");
 
     const [tareas, personales, eventos] = await Promise.all([
-      this.repo.tareasTablero(desde, hasta),
+      this.repo.tareasTablero(desde, hasta, alcance === "equipo" ? null : this.usuario.id),
       this.repo.tareasPersonales(this.usuario.id, desde, hasta),
       this.repo.eventos(this.usuario.id, desde, hasta),
     ]);

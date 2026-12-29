@@ -2128,8 +2128,8 @@ export const api = {
       alcance: AlcanceNotificaciones;
     }>("/notificaciones"),
 
-  calendario: (desde: string, hasta: string) =>
-    request<CalendarioDatos>(`/calendario${query({ desde, hasta })}`),
+  calendario: (desde: string, hasta: string, alcance: "mias" | "equipo" = "mias") =>
+    request<CalendarioDatos>(`/calendario${query({ desde, hasta, alcance })}`),
   crearEvento: (datos: NuevoEvento) =>
     request<{ evento: EventoCalendario }>("/calendario/eventos", { method: "POST", body: datos }),
   actualizarEvento: (id: string, datos: Partial<NuevoEvento>) =>

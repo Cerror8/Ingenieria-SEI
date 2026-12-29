@@ -203,6 +203,33 @@ export async function crearEventoGoogle(
   return { id: creado.id, enlace: creado.htmlLink ?? null };
 }
 
+/**
+ * Al asignar una tarea con fecha límite, se agrega como evento de todo el día en el
+ * Google Calendar del responsable (solo si conectó su Google). Nunca interrumpe la asignación.
+ */
+export async function agendarTareaEnGoogle(
+  usuarioId: string,
+  tarea: { titulo: string; fechaLimite: string | null; proyecto?: string | null; tablero?: string | null },
+) {
+  if (!tarea.fechaLimite || !conexionGoogleConfigurada()) return;
+  try {
+    const { rows } = await pool.query("SELECT 1 FROM conexiones_google WHERE usuario_id = $1 AND alcances LIKE '%calendar%'", [usuarioId]);
+    if (!rows.length) return;
+    const dia = String(tarea.fechaLimite).slice(0, 10);
+    const siguiente = new Date(`${dia}T12:00:00Z`);
+    siguiente.setUTCDate(siguiente.getUTCDate() + 1);
+    await crearEventoGoogle(usuarioId, {
+      titulo: `Vence: ${tarea.titulo}`,
+      descripcion: [tarea.proyecto ? `Proyecto: ${tarea.proyecto}` : "Tarea libre", tarea.tablero ? `Tablero: ${tarea.tablero}` : "", "Asignada en SE Ingeniería SAS."].filter(Boolean).join("\n"),
+      inicio: dia,
+      fin: siguiente.toISOString().slice(0, 10),
+      todoElDia: true,
+    });
+  } catch (e) {
+    console.warn("[google] No se pudo agendar la tarea:", e instanceof Error ? e.message : e);
+  }
+}
+
 // ── Gmail (solo lectura) ───────────────────────────────────────────────────────
 export async function correosRecientes(usuarioId: string, buscar = "", cantidad = 10) {
   const q = new URLSearchParams({ maxResults: String(Math.min(cantidad, 25)) });
